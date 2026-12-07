@@ -21,13 +21,42 @@ export interface CivicUserSession {
   waktuLogin: string;
 }
 
+export interface StoredCivicCredential {
+  nik: string;
+  namaLengkap: string;
+  passwordHash: string;
+  role: "warga" | "petugas" | "admin";
+  createdAt: string;
+}
+
+export const DEMO_ACCOUNT = {
+  nik: "3273010101010001",
+  namaLengkap: "Budi Santoso (Demo)",
+  kataSandi: "123456",
+  role: "warga" as const,
+};
+
+/**
+ * Menghasilkan hash deterministik sederhana dengan salt NIK agar kata sandi
+ * tidak disimpan dalam bentuk teks polos di SecureStore.
+ */
+function hashPassword(nik: string, password: string): string {
+  const input = `civic_pulse_v1:${nik}:${password}`;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch + i;
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `v1$${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
+}
+
 /**
  * Menyimpan data sensitif ke penyimpanan aman perangkat (Keystore di Android / Keychain di iOS).
  * Otomatis mengonversi objek menjadi string JSON.
- *
- * @param key Kunci identifikasi penyimpanan
- * @param value Nilai yang akan disimpan (string atau objek)
- * @returns boolean status keberhasilan
  */
 export async function saveSecure(
   key: SecureKeyType,
@@ -46,10 +75,6 @@ export async function saveSecure(
 /**
  * Membaca data sensitif dari penyimpanan aman.
  * Jika `parseJson` true, otomatis mengurai kembali string JSON menjadi objek.
- *
- * @param key Kunci identifikasi penyimpanan
- * @param parseJson Apakah nilai perlu diparsing sebagai JSON
- * @returns Nilai yang disimpan atau null jika tidak ditemukan / gagal
  */
 export async function getSecure<T = string>(
   key: SecureKeyType,
@@ -78,9 +103,6 @@ export async function getSecure<T = string>(
 
 /**
  * Menghapus data sensitif dari penyimpanan aman berdasarkan kunci.
- *
- * @param key Kunci identifikasi penyimpanan
- * @returns boolean status keberhasilan penghapusan
  */
 export async function deleteSecure(key: SecureKeyType): Promise<boolean> {
   try {
@@ -93,16 +115,113 @@ export async function deleteSecure(key: SecureKeyType): Promise<boolean> {
 }
 
 /**
- * CONTOH IMPLEMENTASI ALUR LOGIN SEDERHANA
- *
- * Mensimulasikan autentikasi warga menggunakan NIK dan kata sandi,
- * lalu menyimpan token akses dan data sesi secara aman di SecureStore.
+ * Memuat daftar kredensial terdaftar dan memastikan akun demo bawaan tersedia.
+ */
+async function getOrSeedCredentials(): Promise<StoredCivicCredential[]> {
+  const existing = await getSecure<StoredCivicCredential[]>(
+    SECURE_KEYS.USER_CREDENTIALS,
+    true,
+  );
+  if (Array.isArray(existing) && existing.length > 0) {
+    return existing;
+  }
+
+  const demoCred: StoredCivicCredential = {
+    nik: DEMO_ACCOUNT.nik,
+    namaLengkap: DEMO_ACCOUNT.namaLengkap,
+    passwordHash: hashPassword(DEMO_ACCOUNT.nik, DEMO_ACCOUNT.kataSandi),
+    role: DEMO_ACCOUNT.role,
+    createdAt: new Date().toISOString(),
+  };
+
+  await saveSecure(SECURE_KEYS.USER_CREDENTIALS, [demoCred]);
+  return [demoCred];
+}
+
+/**
+ * Mendaftarkan akun warga baru dan menyimpannya ke SecureStore.
+ */
+export async function registerUser(params: {
+  namaLengkap: string;
+  nik: string;
+  kataSandi: string;
+  konfirmasiKataSandi: string;
+}): Promise<{ success: boolean; message: string }> {
+  const cleanName = params.namaLengkap.trim();
+  const cleanNik = params.nik.trim();
+
+  if (cleanName.length < 3) {
+    return {
+      success: false,
+      message: "Nama lengkap minimal 3 karakter.",
+    };
+  }
+
+  if (cleanNik.length !== 16 || !/^\d+$/.test(cleanNik)) {
+    return {
+      success: false,
+      message: "NIK harus berjumlah 16 digit angka.",
+    };
+  }
+
+  if (!params.kataSandi || params.kataSandi.length < 4) {
+    return {
+      success: false,
+      message: "Kata sandi minimal 4 karakter.",
+    };
+  }
+
+  if (params.kataSandi !== params.konfirmasiKataSandi) {
+    return {
+      success: false,
+      message: "Konfirmasi kata sandi tidak cocok.",
+    };
+  }
+
+  const credentials = await getOrSeedCredentials();
+  const alreadyExists = credentials.some((item) => item.nik === cleanNik);
+  if (alreadyExists) {
+    return {
+      success: false,
+      message: "NIK sudah terdaftar. Silakan masuk menggunakan akun tersebut.",
+    };
+  }
+
+  const newCredential: StoredCivicCredential = {
+    nik: cleanNik,
+    namaLengkap: cleanName,
+    passwordHash: hashPassword(cleanNik, params.kataSandi),
+    role: "warga",
+    createdAt: new Date().toISOString(),
+  };
+
+  const saved = await saveSecure(SECURE_KEYS.USER_CREDENTIALS, [
+    ...credentials,
+    newCredential,
+  ]);
+
+  if (!saved) {
+    return {
+      success: false,
+      message: "Gagal menyimpan akun baru ke penyimpanan aman.",
+    };
+  }
+
+  return {
+    success: true,
+    message: "Registrasi berhasil! Akun tersimpan aman. Silakan masuk.",
+  };
+}
+
+/**
+ * Memverifikasi NIK dan kata sandi terhadap kredensial yang tersimpan di SecureStore.
+ * Jika `rememberMe` true, sesi disimpan ke SecureStore untuk auto-login berikutnya.
  */
 export async function loginUser(
   nik: string,
   kataSandi: string,
+  rememberMe: boolean = true,
 ): Promise<{ success: boolean; message: string; session?: CivicUserSession }> {
-  // Validasi format NIK sederhana (16 digit)
   const cleanNik = nik.trim();
   if (cleanNik.length !== 16 || !/^\d+$/.test(cleanNik)) {
     return {
@@ -118,39 +237,60 @@ export async function loginUser(
     };
   }
 
-  // Simulasi pembuatan token JWT / auth token
-  const dummyToken = `jwt_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+  const credentials = await getOrSeedCredentials();
+  const matched = credentials.find((item) => item.nik === cleanNik);
+
+  if (!matched || matched.passwordHash !== hashPassword(cleanNik, kataSandi)) {
+    return {
+      success: false,
+      message: "NIK atau kata sandi tidak sesuai.",
+    };
+  }
+
+  const token = `jwt_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
   const sessionData: CivicUserSession = {
-    nik: cleanNik,
-    namaLengkap: `Warga (${cleanNik.slice(-4)})`,
-    token: dummyToken,
-    role: "warga",
+    nik: matched.nik,
+    namaLengkap: matched.namaLengkap,
+    token,
+    role: matched.role,
     waktuLogin: new Date().toISOString(),
   };
 
-  // Simpan data sensitif ke SecureStore (Token, NIK, dan Sesi)
-  const savedToken = await saveSecure(SECURE_KEYS.AUTH_TOKEN, dummyToken);
-  const savedNik = await saveSecure(SECURE_KEYS.USER_NIK, cleanNik);
-  const savedSession = await saveSecure(SECURE_KEYS.USER_SESSION, sessionData);
+  if (rememberMe) {
+    const savedToken = await saveSecure(SECURE_KEYS.AUTH_TOKEN, token);
+    const savedNik = await saveSecure(SECURE_KEYS.USER_NIK, matched.nik);
+    const savedSession = await saveSecure(SECURE_KEYS.USER_SESSION, sessionData);
 
-  if (savedToken && savedNik && savedSession) {
+    if (!savedToken || !savedNik || !savedSession) {
+      return {
+        success: false,
+        message: "Gagal menyimpan sesi ke penyimpanan aman.",
+      };
+    }
+
     return {
       success: true,
-      message: "Login berhasil. Token dan NIK tersimpan aman di SecureStore.",
+      message: "Login berhasil. Sesi tersimpan aman di SecureStore.",
       session: sessionData,
     };
   }
 
+  // Jika "Ingat Saya" tidak aktif, bersihkan sesi persisten sebelumnya
+  await deleteSecure(SECURE_KEYS.AUTH_TOKEN);
+  await deleteSecure(SECURE_KEYS.USER_NIK);
+  await deleteSecure(SECURE_KEYS.USER_SESSION);
+
   return {
-    success: false,
-    message: "Gagal menyimpan kredensial ke penyimpanan aman.",
+    success: true,
+    message: "Login berhasil (sesi sementara tanpa disimpan permanen).",
+    session: sessionData,
   };
 }
 
 /**
- * CONTOH ALUR LOGOUT SEDERHANA
- * Menghapus semua kredensial sensitif saat warga keluar dari aplikasi.
+ * Menghapus token dan sesi aktif saat warga keluar dari aplikasi.
+ * Kredensial terdaftar (USER_CREDENTIALS) tetap dipertahankan.
  */
 export async function logoutUser(): Promise<boolean> {
   const deletedToken = await deleteSecure(SECURE_KEYS.AUTH_TOKEN);

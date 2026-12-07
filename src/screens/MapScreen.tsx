@@ -24,6 +24,7 @@ interface MapScreenProps {
   onSelectReport: (reportId: string) => void;
   categoryColors: Record<ReportCategory, string>;
   isTracking: boolean;
+  userLocation?: { latitude: number; longitude: number } | null;
   distanceInterval: number;
   locationError: string | null;
   onToggleTracking: () => void;
@@ -42,6 +43,7 @@ export function MapScreen({
   onSelectReport,
   categoryColors,
   isTracking,
+  userLocation,
   distanceInterval,
   locationError,
   onToggleTracking,
@@ -107,6 +109,7 @@ export function MapScreen({
           mapRef={mapRef}
           initialRegion={initialRegion}
           isTracking={isTracking}
+          userLocation={userLocation}
           reports={filteredReports}
           selectedReportId={selectedReportId}
           onSelectReport={(id) => {

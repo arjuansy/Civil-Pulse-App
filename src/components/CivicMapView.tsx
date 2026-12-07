@@ -13,6 +13,7 @@ export interface CivicMapViewProps {
     longitudeDelta: number;
   };
   isTracking: boolean;
+  userLocation?: { latitude: number; longitude: number } | null;
   reports: CivicReport[];
   selectedReportId: string;
   onSelectReport: (reportId: string) => void;

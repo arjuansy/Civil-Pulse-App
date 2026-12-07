@@ -5,7 +5,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { Settings } from "lucide-react-native";
@@ -14,12 +13,7 @@ import { CivicPermissionType, PermissionState } from "../hooks/useJustInTimePerm
 import { Colors, Radius, Shadow, Size, Spacing, Typography } from "../design/tokens";
 
 interface VaultProfileScreenProps {
-  inputNik: string;
-  setInputNik: (v: string) => void;
-  inputPassword: string;
-  setInputPassword: (v: string) => void;
   activeSession: CivicUserSession | null;
-  onLogin: () => void;
   onLogout: () => void;
   initialDataError: string | null;
   onOpenCamera: () => void;
@@ -29,12 +23,7 @@ interface VaultProfileScreenProps {
 }
 
 export function VaultProfileScreen({
-  inputNik,
-  setInputNik,
-  inputPassword,
-  setInputPassword,
   activeSession,
-  onLogin,
   onLogout,
   initialDataError,
   onOpenCamera,
@@ -56,16 +45,10 @@ export function VaultProfileScreen({
         <View style={styles.sectionBadge}>
           <Text style={styles.sectionBadgeText}>1. AKUN WARGA · EXPO SECURESTORE</Text>
         </View>
-        <Text style={styles.sectionTitle}>
-          {activeSession
-            ? "Akun Warga Aktif"
-            : isWeb
-            ? "Login Demo Browser"
-            : "Login Warga"}
-        </Text>
+        <Text style={styles.sectionTitle}>Akun Warga Aktif</Text>
         <Text style={styles.sectionSubtitle}>
           {isWeb
-            ? "Mode web hanya menyimpan sesi sementara di memori tab. Jangan gunakan kredensial nyata."
+            ? "Di mode web, sesi & kredensial disimpan di localStorage browser. Gunakan Expo Go / build native untuk enkripsi hardware."
             : "Sesi autentikasi disimpan dengan Expo SecureStore di Android Keystore atau iOS Keychain."}
         </Text>
 
@@ -73,53 +56,6 @@ export function VaultProfileScreen({
           <Text style={styles.storageError} accessibilityRole="alert">
             {initialDataError}
           </Text>
-        ) : null}
-
-        {!activeSession ? (
-          <View style={styles.formBox}>
-            <Text style={styles.inputLabel}>Nomor Induk Kependudukan (16 Digit NIK)</Text>
-            <TextInput
-              style={styles.textInput}
-              value={inputNik}
-              onChangeText={setInputNik}
-              keyboardType="numeric"
-              maxLength={16}
-              placeholder="Masukkan 16 digit NIK Anda"
-              placeholderTextColor={Colors.textMuted}
-              accessibilityLabel="Nomor Induk Kependudukan"
-            />
-
-            <Text style={styles.inputLabel}>Kata Sandi Akses</Text>
-            <TextInput
-              style={styles.textInput}
-              value={inputPassword}
-              onChangeText={setInputPassword}
-              secureTextEntry
-              placeholder="Masukkan kata sandi"
-              placeholderTextColor={Colors.textMuted}
-              accessibilityLabel="Kata sandi akun"
-            />
-
-            <Text style={styles.formHint}>
-              NIK harus 16 digit dan kata sandi minimal 4 karakter.
-            </Text>
-
-            <Pressable
-              style={({ pressed }) => [
-                styles.primaryBtn,
-                pressed && styles.actionPressed,
-              ]}
-              onPress={onLogin}
-              accessibilityRole="button"
-              accessibilityLabel={
-                isWeb ? "Masuk ke sesi demo browser" : "Masuk dengan Expo SecureStore"
-              }
-            >
-              <Text style={styles.primaryBtnText}>
-                {isWeb ? "Masuk Demo" : "Masuk Aman"}
-              </Text>
-            </Pressable>
-          </View>
         ) : null}
 
         {/* Session state, without exposing the stored token */}
@@ -130,6 +66,10 @@ export function VaultProfileScreen({
           {activeSession ? (
             <View style={styles.sessionData}>
               <View style={styles.sessionRow}>
+                <Text style={styles.sessionKey}>Nama:</Text>
+                <Text style={styles.sessionVal}>{activeSession.namaLengkap}</Text>
+              </View>
+              <View style={styles.sessionRow}>
                 <Text style={styles.sessionKey}>NIK:</Text>
                 <Text style={styles.sessionVal}>
                   {activeSession.nik.slice(0, 4)}••••••••{activeSession.nik.slice(-4)}
@@ -138,7 +78,7 @@ export function VaultProfileScreen({
               <View style={styles.sessionRow}>
                 <Text style={styles.sessionKey}>Penyimpanan:</Text>
                 <Text style={styles.sessionVal}>
-                  {isWeb ? "Memori tab sementara" : "Keystore / Keychain"}
+                  {isWeb ? "localStorage (Browser)" : "Keystore / Keychain"}
                 </Text>
               </View>
               <View style={styles.sessionRow}>

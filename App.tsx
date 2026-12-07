@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Platform,
   StyleSheet,
@@ -29,7 +30,6 @@ import {
 import {
   CivicUserSession,
   getActiveSession,
-  loginUser,
   logoutUser,
 } from "./src/storage/secureStore";
 
@@ -47,6 +47,7 @@ import { HomeScreen } from "./src/screens/HomeScreen";
 import { MapScreen } from "./src/screens/MapScreen";
 import { AlertsScreen } from "./src/screens/AlertsScreen";
 import { VaultProfileScreen } from "./src/screens/VaultProfileScreen";
+import { LoginScreen } from "./src/screens/LoginScreen";
 import { isCivicReport, realtimeReports$ } from "./src/services/reportRealtime";
 
 const REPORTS_WEBSOCKET_URL = process.env.EXPO_PUBLIC_CIVIC_REPORTS_WS_URL;
@@ -224,9 +225,8 @@ function CivicPulseApp() {
   }, [isOnline]);
 
   // ── SecureStore State (Milestone 2.1) ───────────────────────────────────────
-  const [inputNik, setInputNik] = useState("");
-  const [inputPassword, setInputPassword] = useState("");
   const [activeSession, setActiveSession] = useState<CivicUserSession | null>(null);
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
 
   // ── JIT Permissions (Milestone 2.3) ────────────────────────────────────────
   const {
@@ -246,6 +246,8 @@ function CivicPulseApp() {
           err instanceof Error ? err.message : "Kesalahan tidak diketahui.";
         setInitialDataError(`Gagal memuat data awal: ${message}`);
         console.error("Gagal memuat data awal:", err);
+      } finally {
+        setIsAuthLoading(false);
       }
     }
     loadInitialData();
@@ -295,16 +297,6 @@ function CivicPulseApp() {
   }, []);
 
   // ── Handlers SecureStore ───────────────────────────────────────────────────
-  const handleLogin = async () => {
-    const result = await loginUser(inputNik, inputPassword);
-    Alert.alert(result.success ? "Login Sukses" : "Login Gagal", result.message);
-    if (result.success && result.session) {
-      setActiveSession(result.session);
-      setInputNik("");
-      setInputPassword("");
-    }
-  };
-
   const handleLogout = async () => {
     const success = await logoutUser();
     if (!success) {
@@ -312,12 +304,11 @@ function CivicPulseApp() {
       return;
     }
     setActiveSession(null);
-    setInputNik("");
-    setInputPassword("");
+    setActiveTab("beranda");
     Alert.alert(
       "Logout",
       Platform.OS === "web"
-        ? "Sesi demo di memori tab telah dihapus."
+        ? "Sesi browser telah dihapus."
         : "Kredensial dan sesi berhasil dihapus dari SecureStore.",
     );
   };
@@ -358,6 +349,33 @@ function CivicPulseApp() {
       : realtimeStatus === "connecting" || realtimeStatus === "reconnecting"
       ? "Menyambungkan"
       : "Mode demo lokal";
+
+  if (isAuthLoading) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
+        <StatusBar style="dark" />
+        <View style={styles.authLoadingWrap}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+          <Text style={styles.authLoadingText}>Memeriksa sesi SecureStore...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!activeSession) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
+        <StatusBar style="dark" />
+        <LoginScreen
+          onLoginSuccess={(session) => {
+            setActiveSession(session);
+            setActiveTab("beranda");
+          }}
+          initialDataError={initialDataError}
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
@@ -426,6 +444,7 @@ function CivicPulseApp() {
             onSelectReport={(id) => setSelectedReportId(id)}
             categoryColors={CATEGORY_COLORS}
             isTracking={isTracking}
+            userLocation={location?.coords ?? null}
             distanceInterval={distanceInterval}
             locationError={locationError}
             onToggleTracking={isTracking ? stopTracking : startTracking}
@@ -439,12 +458,7 @@ function CivicPulseApp() {
 
         {activeTab === "vault" && (
           <VaultProfileScreen
-            inputNik={inputNik}
-            setInputNik={setInputNik}
-            inputPassword={inputPassword}
-            setInputPassword={setInputPassword}
             activeSession={activeSession}
-            onLogin={handleLogin}
             onLogout={handleLogout}
             initialDataError={initialDataError}
             onOpenCamera={handleOpenCamera}
@@ -607,5 +621,16 @@ const styles = StyleSheet.create({
   },
   screenArea: {
     flex: 1,
+  },
+  authLoadingWrap: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+    backgroundColor: Colors.bgMain,
+  },
+  authLoadingText: {
+    ...Typography.captionMedium,
+    color: Colors.textSecondary,
   },
 });
