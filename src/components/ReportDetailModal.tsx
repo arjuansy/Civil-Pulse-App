@@ -8,6 +8,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { X } from "lucide-react-native";
 import { CivicReport, ReportCategory } from "../domain/reports";
 import { Colors, Radius, Shadow, Size, Spacing, Typography } from "../design/tokens";
 
@@ -35,6 +36,12 @@ export function ReportDetailModal({
       : status === "Sedang Ditangani"
       ? Colors.warning
       : Colors.info;
+  const statusTextColor =
+    status === "Selesai"
+      ? Colors.successText
+      : status === "Sedang Ditangani"
+      ? Colors.warningText
+      : Colors.infoText;
 
   const statusBg =
     status === "Selesai"
@@ -79,10 +86,10 @@ export function ReportDetailModal({
                       {
                         color:
                           report.category === "Jalan"
-                            ? Colors.critical
+                            ? Colors.criticalText
                             : report.category === "Banjir"
-                            ? Colors.info
-                            : Colors.warning,
+                            ? Colors.infoText
+                            : Colors.warningText,
                       },
                     ]}
                   >
@@ -92,7 +99,7 @@ export function ReportDetailModal({
 
                 <View style={[styles.statusBadge, { backgroundColor: statusBg }]}>
                   <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-                  <Text style={[styles.statusText, { color: statusColor }]}>
+                  <Text style={[styles.statusText, { color: statusTextColor }]}>
                     {status}
                   </Text>
                 </View>
@@ -103,11 +110,14 @@ export function ReportDetailModal({
 
             <Pressable
               onPress={onClose}
-              style={styles.closeBtn}
+              style={({ pressed }) => [
+                styles.closeBtn,
+                pressed && styles.closeBtnPressed,
+              ]}
               accessibilityRole="button"
               accessibilityLabel="Tutup rincian laporan"
             >
-              <Text style={styles.closeBtnText}>✕</Text>
+              <X color={Colors.textSecondary} size={20} />
             </Pressable>
           </View>
 
@@ -154,9 +164,9 @@ export function ReportDetailModal({
                     {
                       color:
                         report.severity === "Tinggi"
-                          ? Colors.critical
+                          ? Colors.criticalText
                           : report.severity === "Sedang"
-                          ? Colors.warning
+                          ? Colors.warningText
                           : Colors.textSecondary,
                       fontWeight: "700",
                     },
@@ -317,17 +327,15 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: Colors.bgSubtle,
     alignItems: "center",
     justifyContent: "center",
   },
-  closeBtnText: {
-    fontSize: 14,
-    color: Colors.textSecondary,
-    fontWeight: "700",
+  closeBtnPressed: {
+    opacity: 0.8,
   },
   scrollBody: {
     marginVertical: Spacing.md,

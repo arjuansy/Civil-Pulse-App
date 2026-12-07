@@ -1,12 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
+  Platform,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import NetInfo from "@react-native-community/netinfo";
 import { StatusBar } from "expo-status-bar";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 // Domain & Geo
 import {
@@ -27,19 +29,9 @@ import {
 import {
   CivicUserSession,
   getActiveSession,
-  getSecure,
   loginUser,
   logoutUser,
-  SECURE_KEYS,
 } from "./src/storage/secureStore";
-import {
-  createDummyReportPhoto,
-  deleteReportFile,
-  getSandboxDirectoryUri,
-  listReportFiles,
-  readReportFile,
-  saveReportFile,
-} from "./src/storage/reportFileManager";
 
 // Design Tokens
 import { Colors, Radius, Shadow, Size, Spacing, Typography } from "./src/design/tokens";
@@ -55,6 +47,9 @@ import { HomeScreen } from "./src/screens/HomeScreen";
 import { MapScreen } from "./src/screens/MapScreen";
 import { AlertsScreen } from "./src/screens/AlertsScreen";
 import { VaultProfileScreen } from "./src/screens/VaultProfileScreen";
+import { isCivicReport, realtimeReports$ } from "./src/services/reportRealtime";
+
+const REPORTS_WEBSOCKET_URL = process.env.EXPO_PUBLIC_CIVIC_REPORTS_WS_URL;
 
 const DEFAULT_CENTER = {
   latitude: -6.9175,
@@ -74,7 +69,20 @@ const CATEGORY_COLORS: Record<ReportCategory, string> = {
 };
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <CivicPulseApp />
+    </SafeAreaProvider>
+  );
+}
+
+function CivicPulseApp() {
   const mapRef = useRef<any>(null);
+  const reportSocketRef = useRef<WebSocket | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean | null>(null);
+  const [realtimeStatus, setRealtimeStatus] = useState<
+    "local" | "connecting" | "connected" | "offline" | "reconnecting"
+  >("connecting");
 
   // ── Navigation State ───────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState<ActiveNavTab>("beranda");
@@ -104,21 +112,121 @@ export default function App() {
 
   // Daftar laporan aktif (menggabungkan demo reports + laporan baru dari user)
   const [allReports, setAllReports] = useState<CivicReport[]>([]);
+  const [isReportsLoading, setIsReportsLoading] = useState(true);
+  const [initialDataError, setInitialDataError] = useState<string | null>(null);
   const [selectedReportId, setSelectedReportId] = useState("report-1");
 
   useEffect(() => {
-    setAllReports(initialReports);
+    setAllReports((current) => {
+      const demoReportIds = new Set(initialReports.map((report) => report.id));
+      const userReports = current.filter((report) => !demoReportIds.has(report.id));
+      return [...userReports, ...initialReports];
+    });
+    setIsReportsLoading(false);
   }, [initialReports]);
 
-  // ── SecureStore State (Milestone 2.1) ───────────────────────────────────────
-  const [inputNik, setInputNik] = useState("3201234567890001");
-  const [inputPassword, setInputPassword] = useState("civicpulse123");
-  const [activeSession, setActiveSession] = useState<CivicUserSession | null>(null);
-  const [rawToken, setRawToken] = useState<string | null>(null);
+  useEffect(() => {
+    const unsubscribe = NetInfo.addEventListener((state) => {
+      setIsOnline(state.isConnected === true && state.isInternetReachable !== false);
+    });
+    return unsubscribe;
+  }, []);
 
-  // ── FileSystem Sandbox State (Milestone 2.2) ────────────────────────────────
-  const [sandboxFiles, setSandboxFiles] = useState<string[]>([]);
-  const [selectedPreviewImage, setSelectedPreviewImage] = useState<string | null>(null);
+  useEffect(() => {
+    const subscription = realtimeReports$.subscribe((report) => {
+      setAllReports((current) => {
+        const existingIndex = current.findIndex((item) => item.id === report.id);
+        if (existingIndex === -1) return [report, ...current];
+        return current.map((item) => (item.id === report.id ? report : item));
+      });
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (isOnline === null) return;
+    if (!isOnline) {
+      setRealtimeStatus("offline");
+      return;
+    }
+    if (!REPORTS_WEBSOCKET_URL) {
+      setRealtimeStatus("local");
+      return;
+    }
+
+    let disposed = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let retryDelay = 1000;
+    let socket: WebSocket | undefined;
+
+    const scheduleReconnect = () => {
+      if (disposed) return;
+      setRealtimeStatus("reconnecting");
+      retryTimer = setTimeout(connect, retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 30000);
+    };
+
+    const connect = () => {
+      if (disposed) return;
+      setRealtimeStatus(retryDelay === 1000 ? "connecting" : "reconnecting");
+      try {
+        socket = new WebSocket(REPORTS_WEBSOCKET_URL);
+      } catch (error) {
+        console.warn("Gagal membuka koneksi WebSocket laporan:", error);
+        scheduleReconnect();
+        return;
+      }
+      reportSocketRef.current = socket;
+      socket.onopen = () => {
+        if (disposed) return;
+        retryDelay = 1000;
+        setRealtimeStatus("connected");
+      };
+      socket.onmessage = (event) => {
+        if (disposed) return;
+        try {
+          const payload: unknown = JSON.parse(String(event.data));
+          const report =
+            typeof payload === "object" && payload !== null && "report" in payload
+              ? payload.report
+              : payload;
+          if (isCivicReport(report)) {
+            realtimeReports$.next(report);
+          } else {
+            console.warn("Pesan WebSocket laporan diabaikan: format tidak valid.");
+          }
+        } catch (error) {
+          console.warn("Gagal membaca pesan WebSocket laporan:", error);
+        }
+      };
+      socket.onerror = () => {
+        if (!disposed) setRealtimeStatus("reconnecting");
+      };
+      socket.onclose = () => {
+        if (reportSocketRef.current === socket) reportSocketRef.current = null;
+        scheduleReconnect();
+      };
+    };
+
+    connect();
+    return () => {
+      disposed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      if (reportSocketRef.current === socket) reportSocketRef.current = null;
+      if (socket) {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+      }
+      socket?.close();
+    };
+  }, [isOnline]);
+
+  // ── SecureStore State (Milestone 2.1) ───────────────────────────────────────
+  const [inputNik, setInputNik] = useState("");
+  const [inputPassword, setInputPassword] = useState("");
+  const [activeSession, setActiveSession] = useState<CivicUserSession | null>(null);
 
   // ── JIT Permissions (Milestone 2.3) ────────────────────────────────────────
   const {
@@ -127,19 +235,17 @@ export default function App() {
     openDeviceSettings,
   } = useJustInTimePermissions();
 
-  // Inisialisasi data awal SecureStore & FileSystem
+  // Inisialisasi sesi autentikasi tersimpan
   useEffect(() => {
     async function loadInitialData() {
       try {
         const session = await getActiveSession();
         setActiveSession(session);
-        const token = await getSecure(SECURE_KEYS.AUTH_TOKEN);
-        setRawToken(token);
-
-        const files = await listReportFiles();
-        setSandboxFiles(files);
       } catch (err) {
-        console.warn("Gagal memuat data awal:", err);
+        const message =
+          err instanceof Error ? err.message : "Kesalahan tidak diketahui.";
+        setInitialDataError(`Gagal memuat data awal: ${message}`);
+        console.error("Gagal memuat data awal:", err);
       }
     }
     loadInitialData();
@@ -160,12 +266,12 @@ export default function App() {
   }, [location, activeTab]);
 
   // ── Helper Jarak Haversine ─────────────────────────────────────────────────
-  const getDistanceStr = (report: CivicReport): string => {
+  const getDistanceStr = useCallback((report: CivicReport): string => {
     if (!location) return "Aktifkan lokasi";
     return formatDistance(haversineDistanceMeters(location.coords, report));
-  };
+  }, [location]);
 
-  const focusReportOnMap = (report: CivicReport) => {
+  const focusReportOnMap = useCallback((report: CivicReport) => {
     setSelectedReportId(report.id);
     mapRef.current?.animateToRegion(
       {
@@ -176,7 +282,17 @@ export default function App() {
       },
       350,
     );
-  };
+  }, []);
+
+  const openNewReport = useCallback(() => setIsNewReportModalOpen(true), []);
+  const navigateToAlerts = useCallback(() => setActiveTab("siaga"), []);
+  const navigateToMap = useCallback((reportId?: string) => {
+    if (reportId) setSelectedReportId(reportId);
+    setActiveTab("peta");
+  }, []);
+  const selectReportDetail = useCallback((report: CivicReport) => {
+    setSelectedDetailReport(report);
+  }, []);
 
   // ── Handlers SecureStore ───────────────────────────────────────────────────
   const handleLogin = async () => {
@@ -184,77 +300,26 @@ export default function App() {
     Alert.alert(result.success ? "Login Sukses" : "Login Gagal", result.message);
     if (result.success && result.session) {
       setActiveSession(result.session);
-      const token = await getSecure(SECURE_KEYS.AUTH_TOKEN);
-      setRawToken(token);
+      setInputNik("");
+      setInputPassword("");
     }
   };
 
   const handleLogout = async () => {
-    await logoutUser();
-    setActiveSession(null);
-    setRawToken(null);
-    Alert.alert("Logout", "Kredensial dan sesi berhasil dihapus dari Keystore.");
-  };
-
-  // ── Handlers FileSystem Sandbox ───────────────────────────────────────────
-  const handleSavePhotoDemo = async () => {
-    try {
-      const { fileName } = await createDummyReportPhoto("Jalan Rusak Berlubang");
-      const updated = await listReportFiles();
-      setSandboxFiles(updated);
-      Alert.alert("Foto Tersimpan", `Tersimpan di sandbox:\n${fileName}`);
-    } catch {
-      Alert.alert("Error", "Gagal menyimpan foto dummy.");
-    }
-  };
-
-  const handleSaveDocumentDemo = async () => {
-    try {
-      const fileName = `laporan_${Date.now()}.json`;
-      const sampleReport = {
-        id: `civic-${Date.now()}`,
-        judul: "Lampu Penerangan Jalan Mati",
-        kategori: "Fasilitas",
-        lokasi: { lat: center.latitude, lng: center.longitude },
-        dibuatPada: new Date().toISOString(),
-      };
-      await saveReportFile(fileName, JSON.stringify(sampleReport, null, 2));
-      const updated = await listReportFiles();
-      setSandboxFiles(updated);
-      Alert.alert("Dokumen Tersimpan", `Berkas ${fileName} berhasil dibuat di sandbox.`);
-    } catch {
-      Alert.alert("Error", "Gagal menyimpan dokumen laporan.");
-    }
-  };
-
-  const handleReadFile = async (fileName: string) => {
-    if (
-      fileName.endsWith(".jpg") ||
-      fileName.endsWith(".jpeg") ||
-      fileName.endsWith(".png") ||
-      fileName.endsWith(".svg")
-    ) {
-      const uri = `${getSandboxDirectoryUri()}${fileName}`;
-      setSelectedPreviewImage(uri);
+    const success = await logoutUser();
+    if (!success) {
+      Alert.alert("Logout Gagal", "Sebagian kredensial tidak berhasil dihapus.");
       return;
     }
-    try {
-      const content = await readReportFile(fileName);
-      Alert.alert(`Isi Berkas: ${fileName}`, content.slice(0, 400));
-    } catch {
-      Alert.alert("Error", `Gagal membaca berkas: ${fileName}`);
-    }
-  };
-
-  const handleDeleteFile = async (fileName: string) => {
-    const ok = await deleteReportFile(fileName);
-    if (ok) {
-      const updated = await listReportFiles();
-      setSandboxFiles(updated);
-      if (selectedPreviewImage && selectedPreviewImage.endsWith(fileName)) {
-        setSelectedPreviewImage(null);
-      }
-    }
+    setActiveSession(null);
+    setInputNik("");
+    setInputPassword("");
+    Alert.alert(
+      "Logout",
+      Platform.OS === "web"
+        ? "Sesi demo di memori tab telah dihapus."
+        : "Kredensial dan sesi berhasil dihapus dari SecureStore.",
+    );
   };
 
   // ── Handlers JIT Permissions & Kamera ──────────────────────────────────────
@@ -273,12 +338,29 @@ export default function App() {
   };
 
   const handleNewReportCreated = (newReport: CivicReport) => {
-    setAllReports((prev) => [newReport, ...prev]);
+    realtimeReports$.next(newReport);
+    const socket = reportSocketRef.current;
+    if (socket?.readyState === WebSocket.OPEN) {
+      try {
+        socket.send(JSON.stringify({ type: "report.upsert", report: newReport }));
+      } catch (error) {
+        console.warn("Gagal mengirim laporan melalui WebSocket:", error);
+      }
+    }
     setSelectedReportId(newReport.id);
   };
 
+  const connectionLabel =
+    realtimeStatus === "offline"
+      ? "Offline · data lokal"
+      : realtimeStatus === "connected"
+      ? "Live"
+      : realtimeStatus === "connecting" || realtimeStatus === "reconnecting"
+      ? "Menyambungkan"
+      : "Mode demo lokal";
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
       <StatusBar style="dark" />
 
       {/* ── TOP APP BAR ──────────────────────────────────────────────────── */}
@@ -301,20 +383,36 @@ export default function App() {
           </Text>
         </View>
       </View>
+      <View
+        style={[
+          styles.connectionBanner,
+          realtimeStatus === "connected" && styles.connectionBannerConnected,
+          realtimeStatus === "offline" && styles.connectionBannerOffline,
+        ]}
+        accessibilityRole="text"
+        accessibilityLabel={`Status koneksi: ${connectionLabel}`}
+      >
+        <View
+          style={[
+            styles.connectionDot,
+            realtimeStatus === "connected" && styles.connectionDotConnected,
+            realtimeStatus === "offline" && styles.connectionDotOffline,
+          ]}
+        />
+        <Text style={styles.connectionText}>{connectionLabel}</Text>
+      </View>
 
       {/* ── MAIN CONTENT AREA (TAB VIEW SWITCHER) ────────────────────────── */}
       <View style={styles.screenArea}>
         {activeTab === "beranda" && (
           <HomeScreen
             reports={allReports}
+            isLoading={isReportsLoading}
             activeSession={activeSession}
-            onOpenNewReport={() => setIsNewReportModalOpen(true)}
-            onNavigateToMap={(reportId) => {
-              if (reportId) setSelectedReportId(reportId);
-              setActiveTab("peta");
-            }}
-            onNavigateToAlerts={() => setActiveTab("siaga")}
-            onSelectReportDetail={(report) => setSelectedDetailReport(report)}
+            onOpenNewReport={openNewReport}
+            onNavigateToMap={navigateToMap}
+            onNavigateToAlerts={navigateToAlerts}
+            onSelectReportDetail={selectReportDetail}
             getDistanceStr={getDistanceStr}
           />
         )}
@@ -329,6 +427,7 @@ export default function App() {
             categoryColors={CATEGORY_COLORS}
             isTracking={isTracking}
             distanceInterval={distanceInterval}
+            locationError={locationError}
             onToggleTracking={isTracking ? stopTracking : startTracking}
             onFocusReport={focusReportOnMap}
             onOpenReportDetail={(report) => setSelectedDetailReport(report)}
@@ -345,18 +444,10 @@ export default function App() {
             inputPassword={inputPassword}
             setInputPassword={setInputPassword}
             activeSession={activeSession}
-            rawToken={rawToken}
             onLogin={handleLogin}
             onLogout={handleLogout}
-            sandboxFiles={sandboxFiles}
-            sandboxDirectoryUri={getSandboxDirectoryUri()}
-            onSavePhotoDemo={handleSavePhotoDemo}
-            onSaveDocDemo={handleSaveDocumentDemo}
+            initialDataError={initialDataError}
             onOpenCamera={handleOpenCamera}
-            selectedPreviewImage={selectedPreviewImage}
-            onClosePreviewImage={() => setSelectedPreviewImage(null)}
-            onReadFile={handleReadFile}
-            onDeleteFile={handleDeleteFile}
             permissionStatuses={permissionStatuses}
             onRequestPermission={handlePermissionRequest}
             onOpenDeviceSettings={openDeviceSettings}
@@ -400,12 +491,7 @@ export default function App() {
       <CivicCameraModal
         visible={isCameraActive}
         onClose={() => setIsCameraActive(false)}
-        onPhotoSaved={async (saved) => {
-          setLastCapturedPhotoUri(saved.localUri);
-          const updated = await listReportFiles();
-          setSandboxFiles(updated);
-          setSelectedPreviewImage(saved.localUri);
-        }}
+        onPhotoSaved={(saved) => setLastCapturedPhotoUri(saved.localUri)}
       />
     </SafeAreaView>
   );
@@ -425,6 +511,37 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.bgSurface,
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderSubtle,
+  },
+  connectionBanner: {
+    minHeight: 24,
+    paddingHorizontal: Spacing.base,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: Colors.bgSubtle,
+  },
+  connectionBannerConnected: {
+    backgroundColor: Colors.successSurface,
+  },
+  connectionBannerOffline: {
+    backgroundColor: Colors.warningSurface,
+  },
+  connectionDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Colors.primary,
+  },
+  connectionDotConnected: {
+    backgroundColor: Colors.success,
+  },
+  connectionDotOffline: {
+    backgroundColor: Colors.warning,
+  },
+  connectionText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: Colors.textSecondary,
   },
   brandRow: {
     flexDirection: "row",

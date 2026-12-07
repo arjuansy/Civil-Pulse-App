@@ -1,4 +1,4 @@
-import * as SecureStore from "expo-secure-store";
+import * as SecureStore from "./secureStoreAdapter";
 
 /**
  * Kunci penyimpanan standar untuk data sensitif Civic Pulse.

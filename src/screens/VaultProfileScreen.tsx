@@ -1,13 +1,14 @@
 import React from "react";
 import {
-  Image,
   Pressable,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { Settings } from "lucide-react-native";
 import { CivicUserSession } from "../storage/secureStore";
 import { CivicPermissionType, PermissionState } from "../hooks/useJustInTimePermissions";
 import { Colors, Radius, Shadow, Size, Spacing, Typography } from "../design/tokens";
@@ -18,18 +19,10 @@ interface VaultProfileScreenProps {
   inputPassword: string;
   setInputPassword: (v: string) => void;
   activeSession: CivicUserSession | null;
-  rawToken: string | null;
   onLogin: () => void;
   onLogout: () => void;
-  sandboxFiles: string[];
-  sandboxDirectoryUri: string;
-  onSavePhotoDemo: () => void;
-  onSaveDocDemo: () => void;
+  initialDataError: string | null;
   onOpenCamera: () => void;
-  selectedPreviewImage: string | null;
-  onClosePreviewImage: () => void;
-  onReadFile: (fileName: string) => void;
-  onDeleteFile: (fileName: string) => void;
   permissionStatuses: Record<CivicPermissionType, PermissionState>;
   onRequestPermission: (type: CivicPermissionType) => void;
   onOpenDeviceSettings: () => void;
@@ -41,22 +34,16 @@ export function VaultProfileScreen({
   inputPassword,
   setInputPassword,
   activeSession,
-  rawToken,
   onLogin,
   onLogout,
-  sandboxFiles,
-  sandboxDirectoryUri,
-  onSavePhotoDemo,
-  onSaveDocDemo,
+  initialDataError,
   onOpenCamera,
-  selectedPreviewImage,
-  onClosePreviewImage,
-  onReadFile,
-  onDeleteFile,
   permissionStatuses,
   onRequestPermission,
   onOpenDeviceSettings,
 }: VaultProfileScreenProps) {
+  const isWeb = Platform.OS === "web";
+
   return (
     <ScrollView
       style={styles.container}
@@ -64,62 +51,94 @@ export function VaultProfileScreen({
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
     >
-      {/* ── 1. CITIZEN IDENTITY & SECURE STORE ───────────────────────── */}
+      {/* ── 1. ACCOUNT LOGIN & SECURE STORE ──────────────────────────── */}
       <View style={styles.cardSection}>
         <View style={styles.sectionBadge}>
-          <Text style={styles.sectionBadgeText}>1. SECURESTORE &amp; KEADILAN IDENTITAS</Text>
+          <Text style={styles.sectionBadgeText}>1. AKUN WARGA · EXPO SECURESTORE</Text>
         </View>
-        <Text style={styles.sectionTitle}>Identitas Terenkripsi Warga</Text>
+        <Text style={styles.sectionTitle}>
+          {activeSession
+            ? "Akun Warga Aktif"
+            : isWeb
+            ? "Login Demo Browser"
+            : "Login Warga"}
+        </Text>
         <Text style={styles.sectionSubtitle}>
-          Kredensial disimpan secara aman di Android Keystore / iOS Keychain tanpa risiko kebocoran data.
+          {isWeb
+            ? "Mode web hanya menyimpan sesi sementara di memori tab. Jangan gunakan kredensial nyata."
+            : "Sesi autentikasi disimpan dengan Expo SecureStore di Android Keystore atau iOS Keychain."}
         </Text>
 
-        {/* Form Login / NIK */}
-        <View style={styles.formBox}>
-          <Text style={styles.inputLabel}>Nomor Induk Kependudukan (16 Digit NIK)</Text>
-          <TextInput
-            style={styles.textInput}
-            value={inputNik}
-            onChangeText={setInputNik}
-            keyboardType="numeric"
-            maxLength={16}
-            placeholder="Masukkan 16 digit NIK Anda"
-            placeholderTextColor={Colors.textMuted}
-          />
+        {initialDataError ? (
+          <Text style={styles.storageError} accessibilityRole="alert">
+            {initialDataError}
+          </Text>
+        ) : null}
 
-          <Text style={styles.inputLabel}>Kata Sandi Akses</Text>
-          <TextInput
-            style={styles.textInput}
-            value={inputPassword}
-            onChangeText={setInputPassword}
-            secureTextEntry
-            placeholder="Masukkan kata sandi"
-            placeholderTextColor={Colors.textMuted}
-          />
+        {!activeSession ? (
+          <View style={styles.formBox}>
+            <Text style={styles.inputLabel}>Nomor Induk Kependudukan (16 Digit NIK)</Text>
+            <TextInput
+              style={styles.textInput}
+              value={inputNik}
+              onChangeText={setInputNik}
+              keyboardType="numeric"
+              maxLength={16}
+              placeholder="Masukkan 16 digit NIK Anda"
+              placeholderTextColor={Colors.textMuted}
+              accessibilityLabel="Nomor Induk Kependudukan"
+            />
 
-          <View style={styles.actionRow}>
-            <Pressable style={styles.primaryBtn} onPress={onLogin}>
-              <Text style={styles.primaryBtnText}>Simpan &amp; Masuk</Text>
-            </Pressable>
-            <Pressable style={styles.dangerBtn} onPress={onLogout}>
-              <Text style={styles.dangerBtnText}>Logout / Bersihkan</Text>
+            <Text style={styles.inputLabel}>Kata Sandi Akses</Text>
+            <TextInput
+              style={styles.textInput}
+              value={inputPassword}
+              onChangeText={setInputPassword}
+              secureTextEntry
+              placeholder="Masukkan kata sandi"
+              placeholderTextColor={Colors.textMuted}
+              accessibilityLabel="Kata sandi akun"
+            />
+
+            <Text style={styles.formHint}>
+              NIK harus 16 digit dan kata sandi minimal 4 karakter.
+            </Text>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.primaryBtn,
+                pressed && styles.actionPressed,
+              ]}
+              onPress={onLogin}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isWeb ? "Masuk ke sesi demo browser" : "Masuk dengan Expo SecureStore"
+              }
+            >
+              <Text style={styles.primaryBtnText}>
+                {isWeb ? "Masuk Demo" : "Masuk Aman"}
+              </Text>
             </Pressable>
           </View>
-        </View>
+        ) : null}
 
-        {/* Active Session Status */}
+        {/* Session state, without exposing the stored token */}
         <View style={styles.sessionStatusBox}>
-          <Text style={styles.sessionBoxTitle}>Status Enkripsi Keystore:</Text>
+          <Text style={styles.sessionBoxTitle}>
+            {isWeb ? "Status Sesi Browser:" : "Status Sesi SecureStore:"}
+          </Text>
           {activeSession ? (
             <View style={styles.sessionData}>
               <View style={styles.sessionRow}>
                 <Text style={styles.sessionKey}>NIK:</Text>
-                <Text style={styles.sessionVal}>{activeSession.nik}</Text>
+                <Text style={styles.sessionVal}>
+                  {activeSession.nik.slice(0, 4)}••••••••{activeSession.nik.slice(-4)}
+                </Text>
               </View>
               <View style={styles.sessionRow}>
-                <Text style={styles.sessionKey}>Auth Token:</Text>
-                <Text style={styles.sessionVal} numberOfLines={1}>
-                  {rawToken ? `${rawToken.slice(0, 18)}...` : "—"}
+                <Text style={styles.sessionKey}>Penyimpanan:</Text>
+                <Text style={styles.sessionVal}>
+                  {isWeb ? "Memori tab sementara" : "Keystore / Keychain"}
                 </Text>
               </View>
               <View style={styles.sessionRow}>
@@ -134,119 +153,32 @@ export function VaultProfileScreen({
                   {activeSession.role.toUpperCase()}
                 </Text>
               </View>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.logoutBtn,
+                  pressed && styles.actionPressed,
+                ]}
+                onPress={onLogout}
+                accessibilityRole="button"
+                accessibilityLabel="Keluar dan hapus sesi tersimpan"
+              >
+                <Text style={styles.dangerBtnText}>Keluar dari Akun</Text>
+              </Pressable>
             </View>
           ) : (
             <Text style={styles.sessionEmptyText}>
-              Belum ada kredensial yang tersimpan di Keystore. Silakan lakukan login untuk mengaktifkan sesi aman.
+              {isWeb
+                ? "Belum ada sesi aktif. Masuk untuk memulai sesi demo."
+                : "Belum ada sesi tersimpan. Masuk untuk menyimpan sesi autentikasi dengan aman."}
             </Text>
           )}
         </View>
       </View>
 
-      {/* ── 2. FILE SYSTEM SANDBOX & OFFLINE VAULT ────────────────────── */}
+      {/* ── 2. RUNTIME PERMISSIONS (JUST-IN-TIME) ─────────────────────── */}
       <View style={styles.cardSection}>
         <View style={styles.sectionBadge}>
-          <Text style={styles.sectionBadgeText}>2. BRANKAS BERKAS SANDBOX LOKAL</Text>
-        </View>
-        <Text style={styles.sectionTitle}>Penyimpanan Berkas Laporan</Text>
-        <Text style={styles.sectionSubtitle}>
-          Manajemen berkas terisolasi (documentDirectory) untuk menyimpan foto bukti dan draft laporan offline.
-        </Text>
-
-        <Text style={styles.sandboxUri} numberOfLines={1}>
-          Path: {sandboxDirectoryUri}
-        </Text>
-
-        <View style={styles.actionRow}>
-          <Pressable style={styles.secondaryBtn} onPress={onSavePhotoDemo}>
-            <Text style={styles.secondaryBtnText}>+ Simpan Foto Dummy</Text>
-          </Pressable>
-          <Pressable style={styles.secondaryBtn} onPress={onSaveDocDemo}>
-            <Text style={styles.secondaryBtnText}>+ Buat Laporan JSON</Text>
-          </Pressable>
-        </View>
-
-        <Pressable style={styles.cameraTriggerBtn} onPress={onOpenCamera}>
-          <Text style={styles.cameraTriggerText}>
-            📸 Buka Kamera Langsung (Ambil Foto Lapangan)
-          </Text>
-        </Pressable>
-
-        {/* Foto Preview Box jika ada */}
-        {selectedPreviewImage ? (
-          <View style={styles.photoPreviewCard}>
-            <View style={styles.photoPreviewHeader}>
-              <Text style={styles.photoPreviewTitle}>Pratinjau Foto Sandbox</Text>
-              <Pressable style={styles.closePreviewBtn} onPress={onClosePreviewImage}>
-                <Text style={styles.closePreviewText}>Tutup</Text>
-              </Pressable>
-            </View>
-            <Image
-              source={{ uri: selectedPreviewImage }}
-              style={styles.photoPreviewImg}
-              resizeMode="cover"
-            />
-            <Text style={styles.photoPathText} numberOfLines={2}>
-              {selectedPreviewImage}
-            </Text>
-          </View>
-        ) : null}
-
-        {/* Daftar Berkas */}
-        <View style={styles.fileListBox}>
-          <Text style={styles.fileListHeading}>
-            Daftar Berkas Tersimpan ({sandboxFiles.length})
-          </Text>
-          {sandboxFiles.length === 0 ? (
-            <Text style={styles.fileListEmpty}>
-              Belum ada berkas tersimpan di sandbox lokal.
-            </Text>
-          ) : (
-            sandboxFiles.map((file) => {
-              const isImg =
-                file.endsWith(".jpg") ||
-                file.endsWith(".jpeg") ||
-                file.endsWith(".png") ||
-                file.endsWith(".svg");
-              return (
-                <View key={file} style={styles.fileRow}>
-                  <View style={styles.fileRowLeft}>
-                    <View style={[styles.fileTag, { backgroundColor: isImg ? Colors.infoSurface : Colors.bgSubtle }]}>
-                      <Text style={[styles.fileTagText, { color: isImg ? Colors.info : Colors.textSecondary }]}>
-                        {isImg ? "FOTO" : "DATA"}
-                      </Text>
-                    </View>
-                    <Text style={styles.fileRowName} numberOfLines={1}>
-                      {file}
-                    </Text>
-                  </View>
-                  <View style={styles.fileRowActions}>
-                    <Pressable
-                      style={styles.fileMiniBtn}
-                      onPress={() => onReadFile(file)}
-                    >
-                      <Text style={styles.fileMiniText}>
-                        {isImg ? "Lihat" : "Baca"}
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      style={[styles.fileMiniBtn, styles.fileMiniBtnDanger]}
-                      onPress={() => onDeleteFile(file)}
-                    >
-                      <Text style={styles.fileMiniTextDanger}>Hapus</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              );
-            })
-          )}
-        </View>
-      </View>
-
-      {/* ── 3. RUNTIME PERMISSIONS (JUST-IN-TIME) ─────────────────────── */}
-      <View style={styles.cardSection}>
-        <View style={styles.sectionBadge}>
-          <Text style={styles.sectionBadgeText}>3. RUNTIME PERMISSIONS (JIT)</Text>
+          <Text style={styles.sectionBadgeText}>2. RUNTIME PERMISSIONS (JIT)</Text>
         </View>
         <Text style={styles.sectionTitle}>Izin Sesuai Kebutuhan</Text>
         <Text style={styles.sectionSubtitle}>
@@ -311,10 +243,16 @@ export function VaultProfileScreen({
           </View>
         </View>
 
-        <Pressable style={styles.settingsRedirectBtn} onPress={onOpenDeviceSettings}>
-          <Text style={styles.settingsRedirectText}>
-            ⚙️ Buka Pengaturan Perangkat (App Settings)
-          </Text>
+        <Pressable
+          style={({ pressed }) => [
+            styles.settingsRedirectBtn,
+            pressed && styles.actionPressed,
+          ]}
+          onPress={onOpenDeviceSettings}
+          accessibilityRole="button"
+        >
+          <Settings color={Colors.textSecondary} size={18} />
+          <Text style={styles.settingsRedirectText}>Buka Pengaturan Perangkat (App Settings)</Text>
         </Pressable>
       </View>
     </ScrollView>
@@ -327,6 +265,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.bgMain,
   },
   content: {
+    width: "100%",
+    maxWidth: 880,
+    alignSelf: "center",
     padding: Spacing.base,
     gap: Spacing.base,
     paddingBottom: Spacing.xxl + 24,
@@ -363,6 +304,15 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
     lineHeight: 16,
   },
+  storageError: {
+    color: Colors.criticalText,
+    backgroundColor: Colors.criticalSurface,
+    borderRadius: Radius.sm,
+    padding: Spacing.sm,
+    fontSize: 12,
+    fontWeight: "600",
+    marginBottom: Spacing.md,
+  },
   formBox: {
     gap: Spacing.xs,
   },
@@ -380,16 +330,17 @@ const styles = StyleSheet.create({
     borderRadius: Radius.sm,
     paddingHorizontal: Spacing.md,
     paddingVertical: 10,
-    fontSize: 13,
+    minHeight: Size.inputHeight,
+    fontSize: 16,
     color: Colors.textPrimary,
   },
-  actionRow: {
-    flexDirection: "row",
-    gap: Spacing.sm,
-    marginTop: Spacing.md,
+  formHint: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: Colors.textSecondary,
   },
   primaryBtn: {
-    flex: 1,
+    width: "100%",
     height: Size.buttonHeight,
     backgroundColor: Colors.primary,
     borderRadius: Radius.sm,
@@ -398,37 +349,23 @@ const styles = StyleSheet.create({
   },
   primaryBtnText: {
     color: Colors.textInverse,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700",
   },
-  dangerBtn: {
-    flex: 1,
-    height: Size.buttonHeight,
+  logoutBtn: {
+    minHeight: Size.buttonHeight,
+    marginTop: Spacing.md,
     backgroundColor: Colors.criticalSurface,
     borderRadius: Radius.sm,
     borderWidth: 1,
     borderColor: Colors.criticalBorder,
     alignItems: "center",
     justifyContent: "center",
+    paddingHorizontal: Spacing.md,
   },
   dangerBtnText: {
-    color: Colors.critical,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  secondaryBtn: {
-    flex: 1,
-    height: Size.buttonHeight,
-    backgroundColor: Colors.mintLight,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    borderColor: Colors.sageSoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryBtnText: {
-    color: Colors.primary,
-    fontSize: 12,
+    color: Colors.criticalText,
+    fontSize: 14,
     fontWeight: "700",
   },
   sessionStatusBox: {
@@ -453,150 +390,20 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   sessionKey: {
-    fontSize: 11,
+    fontSize: 12,
     color: Colors.textSecondary,
   },
   sessionVal: {
-    fontSize: 11,
+    flexShrink: 1,
+    fontSize: 12,
     fontWeight: "600",
     color: Colors.textPrimary,
+    textAlign: "right",
   },
   sessionEmptyText: {
-    fontSize: 11,
+    fontSize: 14,
     color: Colors.textMuted,
-    fontStyle: "italic",
-    lineHeight: 16,
-  },
-  sandboxUri: {
-    fontSize: 10,
-    color: Colors.textMuted,
-    marginBottom: Spacing.sm,
-  },
-  cameraTriggerBtn: {
-    marginTop: Spacing.sm,
-    height: Size.buttonHeight,
-    backgroundColor: Colors.primaryDark,
-    borderRadius: Radius.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cameraTriggerText: {
-    color: Colors.textInverse,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  photoPreviewCard: {
-    marginTop: Spacing.md,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.successSurface,
-    borderWidth: 1,
-    borderColor: Colors.successBorder,
-    padding: Spacing.md,
-  },
-  photoPreviewHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  photoPreviewTitle: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: Colors.success,
-  },
-  closePreviewBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.bgSurface,
-  },
-  closePreviewText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: Colors.textPrimary,
-  },
-  photoPreviewImg: {
-    width: "100%",
-    height: 180,
-    borderRadius: Radius.sm,
-    backgroundColor: "#000000",
-  },
-  photoPathText: {
-    fontSize: 10,
-    color: Colors.textSecondary,
-    marginTop: 6,
-  },
-  fileListBox: {
-    marginTop: Spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: Colors.borderSubtle,
-    paddingTop: Spacing.md,
-  },
-  fileListHeading: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: Colors.textPrimary,
-    marginBottom: 8,
-  },
-  fileListEmpty: {
-    fontSize: 11,
-    color: Colors.textMuted,
-    fontStyle: "italic",
-  },
-  fileRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderSubtle,
-  },
-  fileRowLeft: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    marginRight: Spacing.sm,
-  },
-  fileTag: {
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 4,
-  },
-  fileTagText: {
-    fontSize: 9,
-    fontWeight: "800",
-  },
-  fileRowName: {
-    flex: 1,
-    fontSize: 12,
-    color: Colors.textPrimary,
-  },
-  fileRowActions: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  fileMiniBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 4,
-    backgroundColor: Colors.bgSubtle,
-    borderWidth: 1,
-    borderColor: Colors.borderDefault,
-  },
-  fileMiniBtnDanger: {
-    backgroundColor: Colors.criticalSurface,
-    borderColor: Colors.criticalBorder,
-  },
-  fileMiniText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: Colors.primary,
-  },
-  fileMiniTextDanger: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: Colors.critical,
+    lineHeight: 20,
   },
   permissionsList: {
     gap: Spacing.sm,
@@ -624,11 +431,13 @@ const styles = StyleSheet.create({
   },
   permActionBtn: {
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 48,
+    paddingVertical: 10,
     borderRadius: Radius.sm,
     backgroundColor: Colors.mintLight,
     borderWidth: 1,
     borderColor: Colors.sageSoft,
+    justifyContent: "center",
   },
   permActionText: {
     fontSize: 11,
@@ -642,12 +451,19 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.bgSubtle,
     borderWidth: 1,
     borderColor: Colors.borderDefault,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
   },
   settingsRedirectText: {
     fontSize: 12,
     fontWeight: "700",
     color: Colors.textSecondary,
+    flexShrink: 1,
+  },
+  actionPressed: {
+    opacity: 0.8,
   },
 });

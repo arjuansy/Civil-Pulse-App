@@ -6,6 +6,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Building2, MapPin } from "lucide-react-native";
 import { DISASTER_ALERTS, DisasterAlert, AlertLevel } from "../domain/disasterAlerts";
 import { Colors, Radius, Shadow, Spacing, Typography } from "../design/tokens";
 
@@ -39,17 +40,24 @@ export function AlertsScreen() {
       </View>
 
       {/* ── Filter Pills ─────────────────────────────────────────────── */}
-      <View style={styles.filterRow}>
-        {(["Semua", "Waspada", "Informasi"] as ("Semua" | AlertLevel)[]).map((lvl) => {
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterRow}
+      >
+        {(["Semua", "Kritis", "Waspada", "Informasi"] as ("Semua" | AlertLevel)[]).map((lvl) => {
           const isSelected = selectedFilter === lvl;
           return (
             <Pressable
               key={lvl}
-              style={[
+              style={({ pressed }) => [
                 styles.filterPill,
                 isSelected && styles.filterPillSelected,
+                pressed && styles.filterPillPressed,
               ]}
               onPress={() => setSelectedFilter(lvl)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
             >
               <Text
                 style={[
@@ -62,7 +70,7 @@ export function AlertsScreen() {
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
 
       {/* ── Alerts List ──────────────────────────────────────────────── */}
       <View style={styles.alertsList}>
@@ -71,10 +79,10 @@ export function AlertsScreen() {
           const isWarning = alert.level === "Waspada";
 
           const levelColor = isCritical
-            ? Colors.critical
+            ? Colors.criticalText
             : isWarning
-            ? Colors.warning
-            : Colors.info;
+            ? Colors.warningText
+            : Colors.infoText;
 
           const levelBg = isCritical
             ? Colors.criticalSurface
@@ -110,8 +118,14 @@ export function AlertsScreen() {
 
               {/* Source & Location meta */}
               <View style={styles.metaRow}>
-                <Text style={styles.metaItem}>📍 {alert.location}</Text>
-                <Text style={styles.metaItem}>🏛️ {alert.source}</Text>
+                <View style={styles.metaItemRow}>
+                  <MapPin size={14} color={Colors.textSecondary} />
+                  <Text style={styles.metaItem}>{alert.location}</Text>
+                </View>
+                <View style={styles.metaItemRow}>
+                  <Building2 size={14} color={Colors.textSecondary} />
+                  <Text style={styles.metaItem}>{alert.source}</Text>
+                </View>
               </View>
 
               <Text style={styles.alertCardSummary}>{alert.summary}</Text>
@@ -153,6 +167,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.bgMain,
   },
   content: {
+    width: "100%",
+    maxWidth: 880,
+    alignSelf: "center",
     padding: Spacing.base,
     gap: Spacing.base,
     paddingBottom: Spacing.xxl + 24,
@@ -180,23 +197,26 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   headerNoticeTitle: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: "800",
     color: Colors.textInverse,
   },
   headerNoticeDesc: {
-    fontSize: 12,
+    fontSize: 14,
     color: Colors.mintLight,
     marginTop: 4,
-    lineHeight: 17,
+    lineHeight: 20,
   },
   filterRow: {
     flexDirection: "row",
     gap: Spacing.sm,
+    paddingRight: Spacing.base,
   },
   filterPill: {
     paddingHorizontal: Spacing.md,
-    paddingVertical: 7,
+    minHeight: 48,
+    paddingVertical: 8,
+    justifyContent: "center",
     borderRadius: Radius.pill,
     backgroundColor: Colors.bgSurface,
     borderWidth: 1,
@@ -206,8 +226,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
   },
+  filterPillPressed: {
+    opacity: 0.8,
+    transform: [{ scale: 0.98 }],
+  },
   filterPillText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
     color: Colors.textSecondary,
   },
@@ -242,7 +266,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   alertTimestamp: {
-    fontSize: 11,
+    fontSize: 12,
     color: Colors.textMuted,
   },
   alertCardTitle: {
@@ -256,13 +280,19 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   metaItem: {
-    fontSize: 11,
+    flexShrink: 1,
+    fontSize: 13,
     color: Colors.textSecondary,
     fontWeight: "500",
   },
+  metaItemRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
   alertCardSummary: {
     ...Typography.body,
-    fontSize: 13,
+    fontSize: 15,
     color: Colors.textPrimary,
     lineHeight: 19,
   },
@@ -275,7 +305,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.borderSubtle,
   },
   actionGuideTitle: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
     color: Colors.primary,
     marginBottom: 3,
@@ -283,9 +313,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   actionGuideText: {
-    fontSize: 12,
+    fontSize: 14,
     color: Colors.textPrimary,
-    lineHeight: 17,
+    lineHeight: 20,
   },
   emergencyCard: {
     backgroundColor: Colors.bgSurface,
@@ -295,12 +325,12 @@ const styles = StyleSheet.create({
     borderColor: Colors.borderSubtle,
   },
   emergencyTitle: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: "800",
     color: Colors.textPrimary,
   },
   emergencyDesc: {
-    fontSize: 11,
+    fontSize: 14,
     color: Colors.textSecondary,
     marginTop: 2,
     marginBottom: Spacing.md,
@@ -319,12 +349,12 @@ const styles = StyleSheet.create({
     borderColor: Colors.borderDefault,
   },
   emergencyNum: {
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: "900",
-    color: Colors.critical,
+    color: Colors.criticalText,
   },
   emergencyLabel: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "600",
     color: Colors.textSecondary,
     textAlign: "center",

@@ -6,6 +6,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { LocateFixed, Square } from "lucide-react-native";
 import { CivicReport, ReportCategory } from "../domain/reports";
 import { CivicMapView } from "../components/CivicMapView";
 import { Colors, Radius, Shadow, Size, Spacing, Typography } from "../design/tokens";
@@ -24,6 +25,7 @@ interface MapScreenProps {
   categoryColors: Record<ReportCategory, string>;
   isTracking: boolean;
   distanceInterval: number;
+  locationError: string | null;
   onToggleTracking: () => void;
   onFocusReport: (report: CivicReport) => void;
   onOpenReportDetail: (report: CivicReport) => void;
@@ -41,6 +43,7 @@ export function MapScreen({
   categoryColors,
   isTracking,
   distanceInterval,
+  locationError,
   onToggleTracking,
   onFocusReport,
   onOpenReportDetail,
@@ -69,13 +72,15 @@ export function MapScreen({
             return (
               <Pressable
                 key={cat}
-                style={[
+                style={({ pressed }) => [
                   styles.filterChip,
                   isSelected && styles.filterChipSelected,
+                  pressed && styles.filterChipPressed,
                 ]}
                 onPress={() => setFilter(cat)}
                 accessibilityRole="button"
                 accessibilityLabel={`Filter kategori ${cat}`}
+                accessibilityState={{ selected: isSelected }}
               >
                 <Text
                   style={[
@@ -90,6 +95,11 @@ export function MapScreen({
           })}
         </ScrollView>
       </View>
+      {locationError ? (
+        <View style={styles.locationError} accessibilityRole="alert">
+          <Text style={styles.locationErrorText}>{locationError}</Text>
+        </View>
+      ) : null}
 
       {/* ── Interactive Map ─────────────────────────────────────────── */}
       <View style={styles.mapWrap}>
@@ -109,17 +119,20 @@ export function MapScreen({
 
         {/* Floating Tracking FAB */}
         <Pressable
-          style={[
+          style={({ pressed }) => [
             styles.trackingFab,
             isTracking && styles.trackingFabActive,
+            pressed && styles.trackingFabPressed,
           ]}
           onPress={onToggleTracking}
           accessibilityRole="button"
           accessibilityLabel={isTracking ? "Hentikan GPS" : "Aktifkan pelacakan GPS"}
         >
-          <Text style={[styles.trackingFabIcon, isTracking && styles.trackingFabIconActive]}>
-            {isTracking ? "■" : "◎"}
-          </Text>
+          {isTracking ? (
+            <Square color={Colors.textInverse} size={16} />
+          ) : (
+            <LocateFixed color={Colors.primary} size={18} />
+          )}
           <Text style={[styles.trackingFabText, isTracking && styles.trackingFabTextActive]}>
             {isTracking ? `${distanceInterval}m` : "GPS"}
           </Text>
@@ -150,10 +163,10 @@ export function MapScreen({
                     {
                       color:
                         selectedReport.category === "Jalan"
-                          ? Colors.critical
+                          ? Colors.criticalText
                           : selectedReport.category === "Banjir"
-                          ? Colors.info
-                          : Colors.warning,
+                          ? Colors.infoText
+                          : Colors.warningText,
                     },
                   ]}
                 >
@@ -174,7 +187,10 @@ export function MapScreen({
 
           <View style={styles.bottomCardActions}>
             <Pressable
-              style={styles.detailButton}
+              style={({ pressed }) => [
+                styles.detailButton,
+                pressed && styles.detailButtonPressed,
+              ]}
               onPress={() => onOpenReportDetail(selectedReport)}
               accessibilityRole="button"
             >
@@ -199,13 +215,27 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.borderSubtle,
     zIndex: 10,
   },
+  locationError: {
+    paddingHorizontal: Spacing.base,
+    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.warningSurface,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.warningBorder,
+  },
+  locationErrorText: {
+    color: Colors.warningText,
+    fontSize: 14,
+    fontWeight: "600",
+  },
   filterScroll: {
     paddingHorizontal: Spacing.base,
     gap: Spacing.sm,
   },
   filterChip: {
     paddingHorizontal: Spacing.md,
-    paddingVertical: 7,
+    minHeight: 48,
+    paddingVertical: 8,
+    justifyContent: "center",
     borderRadius: Radius.pill,
     backgroundColor: Colors.bgSubtle,
     borderWidth: 1,
@@ -215,8 +245,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
   },
+  filterChipPressed: {
+    opacity: 0.8,
+    transform: [{ scale: 0.98 }],
+  },
   filterChipText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
     color: Colors.textSecondary,
   },
@@ -233,7 +267,8 @@ const styles = StyleSheet.create({
     right: Spacing.base,
     top: Spacing.base,
     paddingHorizontal: Spacing.md,
-    paddingVertical: 8,
+    minHeight: 48,
+    paddingVertical: 10,
     borderRadius: Radius.pill,
     backgroundColor: Colors.bgSurface,
     flexDirection: "row",
@@ -244,16 +279,11 @@ const styles = StyleSheet.create({
   trackingFabActive: {
     backgroundColor: Colors.primary,
   },
-  trackingFabIcon: {
-    fontSize: 16,
-    color: Colors.primary,
-    fontWeight: "800",
-  },
-  trackingFabIconActive: {
-    color: Colors.textInverse,
+  trackingFabPressed: {
+    opacity: 0.8,
   },
   trackingFabText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
     color: Colors.primary,
   },
@@ -291,7 +321,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   timeText: {
-    fontSize: 10,
+    fontSize: 11,
     color: Colors.textMuted,
   },
   distText: {
@@ -305,7 +335,7 @@ const styles = StyleSheet.create({
   },
   bottomCardDesc: {
     ...Typography.caption,
-    fontSize: 12,
+    fontSize: 14,
     marginTop: 3,
     lineHeight: 16,
   },
@@ -313,7 +343,7 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
   },
   detailButton: {
-    height: 42,
+    minHeight: Size.touchTarget,
     borderRadius: Radius.sm,
     backgroundColor: Colors.mintLight,
     borderWidth: 1,
@@ -323,7 +353,10 @@ const styles = StyleSheet.create({
   },
   detailButtonText: {
     color: Colors.primary,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700",
+  },
+  detailButtonPressed: {
+    opacity: 0.8,
   },
 });

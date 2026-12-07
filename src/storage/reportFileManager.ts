@@ -25,6 +25,10 @@ export function getSandboxDirectoryUri(): string {
   return `${getBaseDocumentDirectory()}${SANDBOX_DIR_NAME}/`;
 }
 
+export function getReportFileUri(fileName: string): string {
+  return `${getSandboxDirectoryUri()}${fileName}`;
+}
+
 /**
  * Memastikan direktori sandbox telah dibuat.
  * Jika belum ada, fungsi akan membuatnya secara rekursif (intermediates: true).
@@ -91,14 +95,7 @@ export async function readReportFile(fileName: string): Promise<string> {
 export async function listReportFiles(): Promise<string[]> {
   await ensureSandboxDirectory();
   const sandboxUri = getSandboxDirectoryUri();
-
-  try {
-    const files = await FileSystem.readDirectoryAsync(sandboxUri);
-    return files;
-  } catch (error) {
-    console.error("[FileManager] Gagal mengambil daftar berkas:", error);
-    return [];
-  }
+  return await FileSystem.readDirectoryAsync(sandboxUri);
 }
 
 /**

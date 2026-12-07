@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { CameraType, CameraView } from "expo-camera";
+import { RefreshCw, X } from "lucide-react-native";
 import { saveReportPhoto } from "../storage/reportFileManager";
 import { Colors, Radius, Shadow, Size, Spacing, Typography } from "../design/tokens";
 
@@ -92,7 +93,7 @@ export function CivicCameraModal({
               style={({ pressed }) => [styles.controlBtn, pressed && styles.controlBtnPressed]}
               onPress={onClose}
             >
-              <Text style={styles.controlBtnText}>✕</Text>
+              <X color={Colors.textInverse} size={20} />
             </Pressable>
           </View>
 
@@ -121,7 +122,7 @@ export function CivicCameraModal({
               style={({ pressed }) => [styles.controlBtn, pressed && styles.controlBtnPressed]}
               onPress={toggleCameraFacing}
             >
-              <Text style={styles.controlBtnText}>⟳</Text>
+              <RefreshCw color={Colors.textInverse} size={20} />
             </Pressable>
 
             {/* Shutter */}
@@ -144,7 +145,7 @@ export function CivicCameraModal({
             </Pressable>
 
             {/* Spacer to balance layout */}
-            <View style={{ width: 44 }} />
+            <View style={{ width: 48 }} />
           </View>
 
         </CameraView>
@@ -191,9 +192,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   controlBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: "rgba(0,0,0,0.55)",
     alignItems: "center",
     justifyContent: "center",
@@ -202,11 +203,6 @@ const styles = StyleSheet.create({
   },
   controlBtnPressed: {
     opacity: 0.70,
-  },
-  controlBtnText: {
-    color: Colors.textInverse,
-    fontSize: 18,
-    fontWeight: "600",
   },
 
   // Focus guide

@@ -67,6 +67,10 @@ export async function openDeviceSettings(): Promise<void> {
     }
   } catch (error) {
     console.error("[Permission] Gagal membuka pengaturan:", error);
+    Alert.alert(
+      "Pengaturan Tidak Terbuka",
+      "Pengaturan perangkat tidak dapat dibuka. Silakan buka pengaturan aplikasi secara manual.",
+    );
   }
 }
 
@@ -99,39 +103,44 @@ export async function requestPermissionJIT(
   type: CivicPermissionType,
 ): Promise<boolean> {
   const config = PERMISSION_CONFIGS[type];
-  if (!config) {
+  try {
+    // Periksa status izin saat ini terlebih dahulu.
+    const currentStatus = await config.checkFn();
+    if (currentStatus.granted) {
+      return true;
+    }
+
+    // Jika pengguna sebelumnya sudah memilih "Jangan tanya lagi".
+    if (!currentStatus.canAskAgain) {
+      promptRedirectToSettings(config.title, config.featureDescription);
+      return false;
+    }
+
+    const requestResult = await config.requestFn();
+    if (requestResult.granted) {
+      return true;
+    }
+
+    if (!requestResult.canAskAgain) {
+      promptRedirectToSettings(config.title, config.featureDescription);
+    } else {
+      Alert.alert(
+        "Izin Ditolak",
+        `Fitur tidak dapat dijalankan tanpa ${config.title.toLowerCase()}.`,
+      );
+    }
+
     return false;
-  }
-
-  // 1. Periksa status izin saat ini terlebih dahulu
-  const currentStatus = await config.checkFn();
-  if (currentStatus.granted) {
-    return true;
-  }
-
-  // 2. Jika pengguna sebelumnya sudah memilih "Jangan tanya lagi" (canAskAgain === false)
-  if (!currentStatus.canAskAgain) {
-    promptRedirectToSettings(config.title, config.featureDescription);
-    return false;
-  }
-
-  // 3. Minta izin secara Just-In-Time
-  const requestResult = await config.requestFn();
-  if (requestResult.granted) {
-    return true;
-  }
-
-  // 4. Jika setelah diminta tetap ditolak dan sudah tidak bisa ditanya lagi
-  if (!requestResult.canAskAgain) {
-    promptRedirectToSettings(config.title, config.featureDescription);
-  } else {
+  } catch (error) {
+    console.error(`[Permission] Gagal meminta izin ${type}:`, error);
+    const detail =
+      error instanceof Error ? error.message : "Kesalahan tidak diketahui.";
     Alert.alert(
-      "Izin Ditolak",
-      `Fitur tidak dapat dijalankan tanpa ${config.title.toLowerCase()}.`,
+      "Izin Tidak Tersedia",
+      `Tidak dapat memeriksa atau meminta izin ${config.title.toLowerCase()}: ${detail}`,
     );
+    return false;
   }
-
-  return false;
 }
 
 /**
@@ -151,7 +160,6 @@ export function useJustInTimePermissions() {
    */
   const checkStatus = useCallback(async (type: CivicPermissionType): Promise<PermissionState> => {
     const config = PERMISSION_CONFIGS[type];
-    if (!config) return "undetermined";
 
     try {
       const res = await config.checkFn();
@@ -163,7 +171,9 @@ export function useJustInTimePermissions() {
 
       setStatuses((prev) => ({ ...prev, [type]: state }));
       return state;
-    } catch {
+    } catch (error) {
+      console.error(`[Permission] Gagal memeriksa izin ${type}:`, error);
+      setStatuses((prev) => ({ ...prev, [type]: "undetermined" }));
       return "undetermined";
     }
   }, []);

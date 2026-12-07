@@ -2,7 +2,9 @@ import React, { useState } from "react";
 import {
   Alert,
   Image,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Camera, MapPin, X } from "lucide-react-native";
 import { CivicReport, ReportCategory, ReportSeverity } from "../domain/reports";
 import { saveReportFile } from "../storage/reportFileManager";
 import { Colors, Radius, Shadow, Size, Spacing, Typography } from "../design/tokens";
@@ -83,8 +86,10 @@ export function NewReportModal({
       await saveReportFile(fileName, JSON.stringify(reportObject, null, 2));
 
       Alert.alert(
-        "Laporan Berhasil Dikirim!",
-        "Laporan infrastruktur telah terdaftar, disimpan ke sandbox lokal, dan diteruskan ke tim dinas terkait.",
+        Platform.OS === "web" ? "Laporan Tersimpan (Demo)" : "Laporan Berhasil Dikirim!",
+        Platform.OS === "web"
+          ? "Laporan tersimpan sementara di memori tab browser."
+          : "Laporan infrastruktur telah terdaftar, disimpan ke sandbox lokal, dan diteruskan ke tim dinas terkait.",
       );
 
       onReportCreated(reportObject);
@@ -92,7 +97,8 @@ export function NewReportModal({
       setTitle("");
       setDescription("");
       onClose();
-    } catch {
+    } catch (error) {
+      console.error("Gagal menyimpan laporan baru:", error);
       Alert.alert("Gagal Mengirim", "Terjadi kesalahan saat menyimpan berkas laporan.");
     } finally {
       setIsSubmitting(false);
@@ -106,7 +112,10 @@ export function NewReportModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <View style={styles.container}>
+      <KeyboardAvoidingView
+        style={styles.container}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
         {/* Header Bar */}
         <View style={styles.header}>
           <View>
@@ -115,15 +124,22 @@ export function NewReportModal({
           </View>
           <Pressable
             onPress={onClose}
-            style={styles.closeBtn}
+            style={({ pressed }) => [
+              styles.closeBtn,
+              pressed && styles.pressablePressed,
+            ]}
             accessibilityRole="button"
             accessibilityLabel="Batal buat laporan"
           >
-            <Text style={styles.closeBtnText}>✕</Text>
+            <X color={Colors.textSecondary} size={20} />
           </Pressable>
         </View>
 
-        <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          style={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
           {/* Langkah 1: Kategori */}
           <View style={styles.formSection}>
             <Text style={styles.sectionHeading}>1. PILIH KATEGORI KERUSAKAN</Text>
@@ -133,9 +149,10 @@ export function NewReportModal({
                 return (
                   <Pressable
                     key={cat.key}
-                    style={[
+                    style={({ pressed }) => [
                       styles.categoryCard,
                       isSelected && styles.categoryCardSelected,
+                      pressed && styles.pressablePressed,
                     ]}
                     onPress={() => setCategory(cat.key)}
                     accessibilityRole="radio"
@@ -178,7 +195,10 @@ export function NewReportModal({
                   <Text style={styles.photoOverlayText}>Watermark Spasial Aktif</Text>
                 </View>
                 <Pressable
-                  style={styles.retakeBtn}
+                  style={({ pressed }) => [
+                    styles.retakeBtn,
+                    pressed && styles.pressablePressed,
+                  ]}
                   onPress={onOpenLiveCamera}
                   accessibilityRole="button"
                 >
@@ -187,13 +207,16 @@ export function NewReportModal({
               </View>
             ) : (
               <Pressable
-                style={styles.cameraTriggerBox}
+                style={({ pressed }) => [
+                  styles.cameraTriggerBox,
+                  pressed && styles.pressablePressed,
+                ]}
                 onPress={onOpenLiveCamera}
                 accessibilityRole="button"
                 accessibilityLabel="Buka kamera untuk mengambil foto bukti"
               >
                 <View style={styles.cameraIconCircle}>
-                  <Text style={styles.cameraIconText}>📸</Text>
+                  <Camera color={Colors.primary} size={24} />
                 </View>
                 <Text style={styles.cameraTriggerTitle}>Buka Kamera Perangkat</Text>
                 <Text style={styles.cameraTriggerSub}>
@@ -208,7 +231,7 @@ export function NewReportModal({
             <Text style={styles.sectionHeading}>3. KOORDINAT LOKASI SPASIAL</Text>
             <View style={styles.locationConfirmBox}>
               <View style={styles.locationIconWrap}>
-                <Text style={styles.locationIconText}>📍</Text>
+                <MapPin color={Colors.primary} size={20} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.locationTitle}>
@@ -252,11 +275,14 @@ export function NewReportModal({
                 return (
                   <Pressable
                     key={s.key}
-                    style={[
+                    style={({ pressed }) => [
                       styles.severityChip,
                       isSelected && styles.severityChipSelected,
+                      pressed && styles.pressablePressed,
                     ]}
                     onPress={() => setSeverity(s.key)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: isSelected }}
                   >
                     <Text
                       style={[
@@ -289,7 +315,7 @@ export function NewReportModal({
             </Text>
           </Pressable>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -300,6 +326,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.bgMain,
   },
   header: {
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
     height: 64,
     paddingHorizontal: Spacing.lg,
     flexDirection: "row",
@@ -319,20 +348,21 @@ const styles = StyleSheet.create({
     color: Colors.primary,
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: Colors.bgSubtle,
     alignItems: "center",
     justifyContent: "center",
   },
-  closeBtnText: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: Colors.textSecondary,
+  pressablePressed: {
+    opacity: 0.8,
   },
   scrollContent: {
     flex: 1,
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
     padding: Spacing.base,
   },
   formSection: {
@@ -355,6 +385,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   categoryCard: {
+    minHeight: 48,
     padding: Spacing.md,
     borderRadius: Radius.md,
     borderWidth: 1,
@@ -413,9 +444,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: Spacing.sm,
   },
-  cameraIconText: {
-    fontSize: 24,
-  },
   cameraTriggerTitle: {
     ...Typography.h3,
     fontSize: 14,
@@ -454,8 +482,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     bottom: 8,
     right: 8,
+    minHeight: 48,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 10,
     borderRadius: Radius.sm,
     backgroundColor: "rgba(0,0,0,0.75)",
   },
@@ -481,9 +510,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.mintLight,
     alignItems: "center",
     justifyContent: "center",
-  },
-  locationIconText: {
-    fontSize: 20,
   },
   locationTitle: {
     fontSize: 13,
@@ -523,7 +549,8 @@ const styles = StyleSheet.create({
   },
   severityChip: {
     flex: 1,
-    paddingVertical: 10,
+    minHeight: 48,
+    paddingVertical: 12,
     borderRadius: Radius.sm,
     backgroundColor: Colors.bgSubtle,
     borderWidth: 1,
@@ -545,6 +572,9 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   submitBar: {
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
     padding: Spacing.base,
     backgroundColor: Colors.bgSurface,
     borderTopWidth: 1,

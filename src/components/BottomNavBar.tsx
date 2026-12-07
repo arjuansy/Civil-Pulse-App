@@ -1,5 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Landmark, Map, Plus, Siren, UserRound } from "lucide-react-native";
 import { Colors, Radius, Shadow, Size, Spacing } from "../design/tokens";
 
 export type ActiveNavTab = "beranda" | "peta" | "siaga" | "vault";
@@ -19,15 +20,13 @@ export function BottomNavBar({
     <View style={styles.navBarContainer}>
       {/* Tab 1: Beranda */}
       <Pressable
-        style={styles.navItem}
+        style={({ pressed }) => [styles.navItem, pressed && styles.navItemPressed]}
         onPress={() => onSelectTab("beranda")}
         accessibilityRole="tab"
         accessibilityState={{ selected: activeTab === "beranda" }}
         accessibilityLabel="Menu Beranda"
       >
-        <Text style={[styles.navIcon, activeTab === "beranda" && styles.navIconActive]}>
-          🏛️
-        </Text>
+        <Landmark color={activeTab === "beranda" ? Colors.primary : Colors.textMuted} size={22} />
         <Text style={[styles.navLabel, activeTab === "beranda" && styles.navLabelActive]}>
           Beranda
         </Text>
@@ -35,15 +34,13 @@ export function BottomNavBar({
 
       {/* Tab 2: Peta */}
       <Pressable
-        style={styles.navItem}
+        style={({ pressed }) => [styles.navItem, pressed && styles.navItemPressed]}
         onPress={() => onSelectTab("peta")}
         accessibilityRole="tab"
         accessibilityState={{ selected: activeTab === "peta" }}
         accessibilityLabel="Menu Peta Komunitas"
       >
-        <Text style={[styles.navIcon, activeTab === "peta" && styles.navIconActive]}>
-          🗺️
-        </Text>
+        <Map color={activeTab === "peta" ? Colors.primary : Colors.textMuted} size={22} />
         <Text style={[styles.navLabel, activeTab === "peta" && styles.navLabelActive]}>
           Peta
         </Text>
@@ -52,45 +49,44 @@ export function BottomNavBar({
       {/* Center Action: Lapor Baru (+) */}
       <View style={styles.centerActionWrap}>
         <Pressable
-          style={styles.centerActionButton}
+          style={({ pressed }) => [
+            styles.centerActionButton,
+            pressed && styles.centerActionPressed,
+          ]}
           onPress={onOpenReportModal}
           accessibilityRole="button"
           accessibilityLabel="Buat Laporan Baru"
         >
-          <Text style={styles.centerActionIcon}>+</Text>
+          <Plus color={Colors.textInverse} size={22} strokeWidth={3} />
           <Text style={styles.centerActionLabel}>Lapor</Text>
         </Pressable>
       </View>
 
       {/* Tab 3: Siaga */}
       <Pressable
-        style={styles.navItem}
+        style={({ pressed }) => [styles.navItem, pressed && styles.navItemPressed]}
         onPress={() => onSelectTab("siaga")}
         accessibilityRole="tab"
         accessibilityState={{ selected: activeTab === "siaga" }}
         accessibilityLabel="Menu Siaga Bencana"
       >
-        <Text style={[styles.navIcon, activeTab === "siaga" && styles.navIconActive]}>
-          🚨
-        </Text>
+        <Siren color={activeTab === "siaga" ? Colors.primary : Colors.textMuted} size={22} />
         <Text style={[styles.navLabel, activeTab === "siaga" && styles.navLabelActive]}>
           Siaga
         </Text>
       </Pressable>
 
-      {/* Tab 4: Vault & Profil */}
+      {/* Tab 4: Akun (keeps the existing vault route key) */}
       <Pressable
-        style={styles.navItem}
+        style={({ pressed }) => [styles.navItem, pressed && styles.navItemPressed]}
         onPress={() => onSelectTab("vault")}
         accessibilityRole="tab"
         accessibilityState={{ selected: activeTab === "vault" }}
-        accessibilityLabel="Menu Profil dan Brankas Berkas"
+        accessibilityLabel="Menu Akun Warga"
       >
-        <Text style={[styles.navIcon, activeTab === "vault" && styles.navIconActive]}>
-          🛡️
-        </Text>
+        <UserRound color={activeTab === "vault" ? Colors.primary : Colors.textMuted} size={22} />
         <Text style={[styles.navLabel, activeTab === "vault" && styles.navLabelActive]}>
-          Brankas
+          Akun
         </Text>
       </Pressable>
     </View>
@@ -115,12 +111,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     height: "100%",
   },
-  navIcon: {
-    fontSize: 18,
-    opacity: 0.6,
-  },
-  navIconActive: {
-    opacity: 1,
+  navItemPressed: {
+    opacity: 0.72,
   },
   navLabel: {
     fontSize: 10,
@@ -147,11 +139,9 @@ const styles = StyleSheet.create({
     ...Shadow.float,
     marginTop: -16,
   },
-  centerActionIcon: {
-    color: Colors.textInverse,
-    fontSize: 22,
-    fontWeight: "900",
-    lineHeight: 24,
+  centerActionPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.96 }],
   },
   centerActionLabel: {
     color: Colors.textInverse,

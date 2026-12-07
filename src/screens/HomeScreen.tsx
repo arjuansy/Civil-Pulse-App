@@ -1,11 +1,34 @@
-import React from "react";
+import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
+import {
+  combineLatest,
+  debounceTime,
+  distinctUntilChanged,
+  map,
+  of,
+  startWith,
+  Subject,
+  switchMap,
+} from "rxjs";
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
+import { Camera, Map, Siren } from "lucide-react-native";
 import { CivicReport, ReportCategory } from "../domain/reports";
 import { DISASTER_ALERTS, DisasterAlert } from "../domain/disasterAlerts";
 import { CivicUserSession } from "../storage/secureStore";
@@ -13,6 +36,7 @@ import { Colors, Radius, Shadow, Spacing, Typography } from "../design/tokens";
 
 interface HomeScreenProps {
   reports: CivicReport[];
+  isLoading: boolean;
   activeSession: CivicUserSession | null;
   onOpenNewReport: () => void;
   onNavigateToMap: (reportId?: string) => void;
@@ -21,8 +45,9 @@ interface HomeScreenProps {
   getDistanceStr: (report: CivicReport) => string;
 }
 
-export function HomeScreen({
+export const HomeScreen = memo(function HomeScreen({
   reports,
+  isLoading,
   activeSession,
   onOpenNewReport,
   onNavigateToMap,
@@ -30,19 +55,81 @@ export function HomeScreen({
   onSelectReportDetail,
   getDistanceStr,
 }: HomeScreenProps) {
+  const { width } = useWindowDimensions();
+  const [searchText, setSearchText] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<ReportCategory | "Semua">("Semua");
+  const [filteredReports, setFilteredReports] = useState(reports);
+  const searchInput$ = useMemo(() => new Subject<string>(), []);
+  const reportChanges$ = useMemo(() => new Subject<CivicReport[]>(), []);
+  const categoryChanges$ = useMemo(
+    () => new Subject<ReportCategory | "Semua">(),
+    [],
+  );
+  const reportsRef = useRef(reports);
+  const categoryFilterRef = useRef(categoryFilter);
+  const reduceMotion = useReducedMotion();
+  const compactLayout = width < 360;
+
+  useEffect(() => {
+    const subscription = combineLatest([
+      searchInput$.pipe(debounceTime(250), distinctUntilChanged(), startWith("")),
+      reportChanges$.pipe(startWith(reportsRef.current)),
+      categoryChanges$.pipe(startWith(categoryFilterRef.current)),
+    ])
+      .pipe(
+        switchMap(([query, currentReports, currentCategory]) =>
+          of(
+            currentReports.filter((report) => {
+              const normalizedQuery = query.trim().toLocaleLowerCase();
+              const matchesQuery =
+                normalizedQuery.length === 0 ||
+                `${report.title} ${report.description} ${report.category}`
+                  .toLocaleLowerCase()
+                  .includes(normalizedQuery);
+              const matchesCategory =
+                currentCategory === "Semua" || report.category === currentCategory;
+              return matchesQuery && matchesCategory;
+            }),
+          ),
+        ),
+      )
+      .subscribe(setFilteredReports);
+    return () => subscription.unsubscribe();
+  }, [categoryChanges$, reportChanges$, searchInput$]);
+
+  useEffect(() => {
+    reportsRef.current = reports;
+    categoryFilterRef.current = categoryFilter;
+    reportChanges$.next(reports);
+    categoryChanges$.next(categoryFilter);
+  }, [categoryChanges$, categoryFilter, reportChanges$, reports]);
+
+  useEffect(() => {
+    searchInput$.next(searchText);
+  }, [searchInput$, searchText]);
+
   // Statistics computed from actual data
-  const totalReports = reports.length;
-  const inProgressReports = reports.filter((r) => r.status === "Sedang Ditangani").length;
-  const resolvedReports = reports.filter((r) => r.status === "Selesai").length;
-  const pendingReports = reports.filter((r) => r.status === "Menunggu Verifikasi").length;
+  const reportStats = useMemo(
+    () => ({
+      total: reports.length,
+      inProgress: reports.filter((report) => report.status === "Sedang Ditangani").length,
+      resolved: reports.filter((report) => report.status === "Selesai").length,
+    }),
+    [reports],
+  );
 
   const latestAlert = DISASTER_ALERTS[0];
 
   return (
-    <ScrollView
+    <KeyboardAvoidingView
       style={styles.container}
-      contentContainerStyle={styles.content}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+    <ScrollView
+      style={styles.scrollView}
+      contentContainerStyle={[styles.content, compactLayout && styles.compactContent]}
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
     >
       {/* ── 1. GREETING & PROFILE ACCESS ────────────────────────────── */}
       <View style={styles.greetingCard}>
@@ -73,20 +160,20 @@ export function HomeScreen({
 
         <View style={styles.statsGrid}>
           <View style={styles.statCard}>
-            <Text style={styles.statNumber}>{totalReports}</Text>
+            <Text style={styles.statNumber}>{reportStats.total}</Text>
             <Text style={styles.statLabel}>Total Laporan</Text>
             <Text style={styles.statSub}>di sekitar Anda</Text>
           </View>
           <View style={styles.statCard}>
-            <Text style={[styles.statNumber, { color: Colors.warning }]}>
-              {inProgressReports}
+            <Text style={[styles.statNumber, { color: Colors.warningText }]}>
+              {reportStats.inProgress}
             </Text>
             <Text style={styles.statLabel}>Ditangani</Text>
             <Text style={styles.statSub}>disposisi teknis</Text>
           </View>
           <View style={styles.statCard}>
-            <Text style={[styles.statNumber, { color: Colors.success }]}>
-              {resolvedReports}
+            <Text style={[styles.statNumber, { color: Colors.successText }]}>
+              {reportStats.resolved}
             </Text>
             <Text style={styles.statLabel}>Tuntas</Text>
             <Text style={styles.statSub}>diperbaiki</Text>
@@ -97,7 +184,10 @@ export function HomeScreen({
       {/* ── 3. PRIMARY ACTIONS ──────────────────────────────────────── */}
       <View style={styles.actionsSection}>
         <Pressable
-          style={styles.primaryActionHero}
+          style={({ pressed }) => [
+            styles.primaryActionHero,
+            pressed && styles.pressablePressed,
+          ]}
           onPress={onOpenNewReport}
           accessibilityRole="button"
           accessibilityLabel="Laporkan kerusakan infrastruktur baru"
@@ -112,30 +202,30 @@ export function HomeScreen({
             </Text>
           </View>
           <View style={styles.heroIconCircle}>
-            <Text style={styles.heroIconText}>📸</Text>
+            <Camera color={Colors.primary} size={22} />
           </View>
         </Pressable>
 
         <View style={styles.secondaryActionsRow}>
           <Pressable
-            style={styles.actionTile}
+            style={({ pressed }) => [styles.actionTile, pressed && styles.pressablePressed]}
             onPress={() => onNavigateToMap()}
             accessibilityRole="button"
           >
             <View style={styles.actionTileIconWrap}>
-              <Text style={styles.actionTileIcon}>🗺️</Text>
+              <Map color={Colors.primary} size={20} />
             </View>
             <Text style={styles.actionTileTitle}>Peta Spasial</Text>
             <Text style={styles.actionTileDesc}>Pantau sebaran titik kerusakan</Text>
           </Pressable>
 
           <Pressable
-            style={styles.actionTile}
+            style={({ pressed }) => [styles.actionTile, pressed && styles.pressablePressed]}
             onPress={onNavigateToAlerts}
             accessibilityRole="button"
           >
             <View style={[styles.actionTileIconWrap, { backgroundColor: Colors.warningSurface }]}>
-              <Text style={styles.actionTileIcon}>🚨</Text>
+              <Siren color={Colors.warningText} size={20} />
             </View>
             <Text style={styles.actionTileTitle}>Siaga Bencana</Text>
             <Text style={styles.actionTileDesc}>Peringatan dini BMKG &amp; BPBD</Text>
@@ -146,7 +236,10 @@ export function HomeScreen({
       {/* ── 4. DISASTER AWARENESS HIGHLIGHT BANNER ───────────────────── */}
       {latestAlert ? (
         <Pressable
-          style={styles.alertBanner}
+          style={({ pressed }) => [
+            styles.alertBanner,
+            pressed && styles.pressablePressed,
+          ]}
           onPress={onNavigateToAlerts}
           accessibilityRole="button"
         >
@@ -180,14 +273,60 @@ export function HomeScreen({
           </Pressable>
         </View>
 
+        <View style={styles.reportSearchSection}>
+          <TextInput
+            value={searchText}
+            onChangeText={setSearchText}
+            placeholder="Cari laporan atau lokasi..."
+            placeholderTextColor={Colors.textMuted}
+            style={styles.searchInput}
+            accessibilityLabel="Cari laporan warga"
+            returnKeyType="search"
+          />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterList}
+            keyboardShouldPersistTaps="handled"
+          >
+            {(["Semua", "Jalan", "Banjir", "Fasilitas"] as const).map((category) => {
+              const selected = categoryFilter === category;
+              return (
+                <Pressable
+                  key={category}
+                  onPress={() => setCategoryFilter(category)}
+                  style={({ pressed }) => [
+                    styles.filterChip,
+                    selected && styles.filterChipSelected,
+                    pressed && styles.filterChipPressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                >
+                  <Text style={[styles.filterChipText, selected && styles.filterChipTextSelected]}>
+                    {category}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+
         <View style={styles.reportsList}>
-          {reports.map((report) => {
+          {isLoading ? (
+            <ReportSkeleton />
+          ) : filteredReports.length === 0 ? (
+            <Text style={styles.emptyReports}>Tidak ada laporan yang cocok dengan pencarian.</Text>
+          ) : filteredReports.map((report) => {
             const distance = getDistanceStr(report);
             const status = report.status ?? "Sedang Ditangani";
             return (
+              <Animated.View key={report.id}>
               <Pressable
-                key={report.id}
-                style={styles.reportListItem}
+                style={({ pressed }) => [
+                  styles.reportListItem,
+                  pressed && styles.pressablePressed,
+                ]}
                 onPress={() => onSelectReportDetail(report)}
                 accessibilityRole="button"
                 accessibilityLabel={`Laporan ${report.title}`}
@@ -198,10 +337,10 @@ export function HomeScreen({
                     {
                       backgroundColor:
                         report.category === "Jalan"
-                          ? Colors.critical
+                          ? Colors.criticalText
                           : report.category === "Banjir"
-                          ? Colors.info
-                          : Colors.warning,
+                          ? Colors.infoText
+                          : Colors.warningText,
                     },
                   ]}
                 />
@@ -213,10 +352,10 @@ export function HomeScreen({
                         {
                           color:
                             report.category === "Jalan"
-                              ? Colors.critical
+                              ? Colors.criticalText
                               : report.category === "Banjir"
-                              ? Colors.info
-                              : Colors.warning,
+                              ? Colors.infoText
+                              : Colors.warningText,
                         },
                       ]}
                     >
@@ -240,11 +379,36 @@ export function HomeScreen({
                   </View>
                 </View>
               </Pressable>
+              </Animated.View>
             );
           })}
         </View>
       </View>
     </ScrollView>
+    </KeyboardAvoidingView>
+  );
+});
+
+function ReportSkeleton() {
+  const reduceMotion = useReducedMotion();
+  const opacity = useSharedValue(0.7);
+  const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    opacity.value = withRepeat(withTiming(0.85, { duration: 700 }), -1, true);
+    return () => cancelAnimation(opacity);
+  }, [opacity, reduceMotion]);
+
+  return (
+    <Animated.View style={[styles.skeletonCard, animatedStyle]} accessibilityLabel="Memuat laporan">
+      <View style={styles.skeletonBar} />
+      <View style={styles.skeletonBody}>
+        <View style={styles.skeletonShortLine} />
+        <View style={styles.skeletonLongLine} />
+        <View style={styles.skeletonMediumLine} />
+      </View>
+    </Animated.View>
   );
 }
 
@@ -253,10 +417,19 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.bgMain,
   },
+  scrollView: {
+    flex: 1,
+  },
   content: {
+    width: "100%",
+    maxWidth: 920,
+    alignSelf: "center",
     padding: Spacing.base,
     gap: Spacing.lg,
     paddingBottom: Spacing.xxl + 24,
+  },
+  compactContent: {
+    paddingHorizontal: Spacing.md,
   },
   greetingCard: {
     backgroundColor: Colors.primaryDark,
@@ -272,22 +445,22 @@ const styles = StyleSheet.create({
     paddingRight: Spacing.md,
   },
   greetingSub: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "800",
     color: Colors.sageSoft,
     letterSpacing: 0.6,
   },
   greetingName: {
-    fontSize: 18,
+    fontSize: 19,
     fontWeight: "800",
     color: Colors.textInverse,
     marginTop: 4,
   },
   greetingDesc: {
-    fontSize: 11,
+    fontSize: 14,
     color: Colors.mintLight,
     marginTop: 2,
-    lineHeight: 15,
+    lineHeight: 20,
   },
   avatarCircle: {
     width: 44,
@@ -318,8 +491,10 @@ const styles = StyleSheet.create({
   },
   sectionSubtitle: {
     ...Typography.caption,
+    fontSize: 14,
     marginTop: 2,
     marginBottom: Spacing.md,
+    lineHeight: 20,
   },
   statsGrid: {
     flexDirection: "row",
@@ -340,13 +515,13 @@ const styles = StyleSheet.create({
     color: Colors.primary,
   },
   statLabel: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
     color: Colors.textPrimary,
     marginTop: 2,
   },
   statSub: {
-    fontSize: 9,
+    fontSize: 12,
     color: Colors.textMuted,
     marginTop: 1,
   },
@@ -376,20 +551,20 @@ const styles = StyleSheet.create({
   },
   heroBadgeText: {
     color: Colors.textInverse,
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.8,
   },
   heroTitle: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: "800",
     color: Colors.textInverse,
   },
   heroDesc: {
-    fontSize: 11,
+    fontSize: 14,
     color: Colors.mintLight,
     marginTop: 3,
-    lineHeight: 16,
+    lineHeight: 20,
   },
   heroIconCircle: {
     width: 48,
@@ -398,9 +573,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.bgSurface,
     alignItems: "center",
     justifyContent: "center",
-  },
-  heroIconText: {
-    fontSize: 22,
   },
   secondaryActionsRow: {
     flexDirection: "row",
@@ -424,19 +596,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: Spacing.sm,
   },
-  actionTileIcon: {
-    fontSize: 18,
-  },
   actionTileTitle: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: "700",
     color: Colors.textPrimary,
   },
   actionTileDesc: {
-    fontSize: 10,
+    fontSize: 13,
     color: Colors.textSecondary,
     marginTop: 2,
-    lineHeight: 14,
+    lineHeight: 18,
   },
   alertBanner: {
     backgroundColor: Colors.warningSurface,
@@ -452,42 +621,132 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   alertPill: {
-    backgroundColor: Colors.warning,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    backgroundColor: Colors.warningSurface,
+    borderWidth: 1,
+    borderColor: Colors.warningBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: Radius.sm,
   },
   alertPillText: {
-    color: Colors.textInverse,
-    fontSize: 9,
+    color: Colors.warningText,
+    fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.6,
   },
   alertTime: {
-    fontSize: 11,
+    fontSize: 12,
     color: Colors.textSecondary,
   },
   alertTitle: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: "800",
     color: Colors.textPrimary,
   },
   alertSummary: {
-    fontSize: 12,
+    fontSize: 14,
     color: Colors.textSecondary,
     marginTop: 4,
-    lineHeight: 16,
+    lineHeight: 20,
   },
   alertActionRow: {
     marginTop: 8,
   },
   alertActionLink: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: "700",
-    color: Colors.warning,
+    color: Colors.warningText,
   },
   reportsSection: {
     gap: Spacing.sm,
+  },
+  reportSearchSection: {
+    gap: Spacing.sm,
+  },
+  searchInput: {
+    minHeight: 48,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.borderDefault,
+    backgroundColor: Colors.bgSurface,
+    color: Colors.textPrimary,
+    fontSize: 16,
+  },
+  filterList: {
+    gap: Spacing.sm,
+    paddingRight: Spacing.md,
+  },
+  filterChip: {
+    paddingHorizontal: Spacing.md,
+    minHeight: 48,
+    paddingVertical: 8,
+    justifyContent: "center",
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Colors.borderDefault,
+    backgroundColor: Colors.bgSurface,
+  },
+  filterChipSelected: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primary,
+  },
+  filterChipPressed: {
+    opacity: 0.8,
+    transform: [{ scale: 0.98 }],
+  },
+  filterChipText: {
+    color: Colors.textSecondary,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  filterChipTextSelected: {
+    color: Colors.textInverse,
+  },
+  emptyReports: {
+    padding: Spacing.base,
+    color: Colors.textSecondary,
+    backgroundColor: Colors.bgSurface,
+    borderRadius: Radius.md,
+    textAlign: "center",
+    fontSize: 14,
+  },
+  skeletonCard: {
+    minHeight: 112,
+    flexDirection: "row",
+    overflow: "hidden",
+    borderRadius: Radius.md,
+    backgroundColor: Colors.bgSurface,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
+  },
+  skeletonBar: {
+    width: 5,
+    backgroundColor: Colors.primary,
+  },
+  skeletonBody: {
+    flex: 1,
+    justifyContent: "center",
+    gap: Spacing.sm,
+    padding: Spacing.md,
+  },
+  skeletonShortLine: {
+    width: "28%",
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.bgSubtle,
+  },
+  skeletonLongLine: {
+    width: "78%",
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: Colors.bgSubtle,
+  },
+  skeletonMediumLine: {
+    width: "55%",
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.bgSubtle,
   },
   sectionHeaderRow: {
     flexDirection: "row",
@@ -525,22 +784,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   reportItemCat: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.4,
   },
   reportItemTime: {
-    fontSize: 10,
+    fontSize: 12,
     color: Colors.textMuted,
   },
   reportItemTitle: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "700",
     color: Colors.textPrimary,
     marginTop: 4,
   },
   reportItemDesc: {
-    fontSize: 12,
+    fontSize: 13,
     color: Colors.textSecondary,
     marginTop: 2,
   },
@@ -557,13 +816,17 @@ const styles = StyleSheet.create({
     borderRadius: Radius.sm,
   },
   reportStatusText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "600",
     color: Colors.textSecondary,
   },
   reportItemDist: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: "700",
     color: Colors.primary,
+  },
+  pressablePressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.99 }],
   },
 });

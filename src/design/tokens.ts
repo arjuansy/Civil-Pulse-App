@@ -28,23 +28,27 @@ export const Colors = {
   // Typography
   textPrimary: "#202B26",
   textSecondary: "#68766E",
-  textMuted: "#929D96",
+  textMuted: "#66736B",
   textInverse: "#FFFFFF",
 
   // Semantic — use ONLY for status communication
   critical: "#D94343",
+  criticalText: "#B42323",
   criticalSurface: "#FEF2F2",
   criticalBorder: "#FECACA",
 
   warning: "#E99A35",
+  warningText: "#8A5A10",
   warningSurface: "#FFFBEB",
   warningBorder: "#FDE68A",
 
   info: "#3D7FC2",
+  infoText: "#235A8E",
   infoSurface: "#EFF6FF",
   infoBorder: "#BFDBFE",
 
   success: "#31966B",
+  successText: "#1D7048",
   successSurface: "#ECFDF5",
   successBorder: "#A7F3D0",
 
