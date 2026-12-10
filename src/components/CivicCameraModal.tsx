@@ -3,16 +3,16 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CameraType, CameraView } from "expo-camera";
 import { RefreshCw, X } from "lucide-react-native";
 import { saveReportPhoto } from "../storage/reportFileManager";
-import { Colors, Radius, Shadow, Size, Spacing, Typography } from "../design/tokens";
+import { LightColors, Radius, Spacing, Typography } from "../design/tokens";
 
 interface CivicCameraModalProps {
   visible: boolean;
@@ -25,6 +25,7 @@ export function CivicCameraModal({
   onClose,
   onPhotoSaved,
 }: CivicCameraModalProps) {
+  const insets = useSafeAreaInsets();
   const cameraRef = useRef<CameraView>(null);
   const [facing, setFacing] = useState<CameraType>("back");
   const [isCapturing, setIsCapturing] = useState(false);
@@ -49,11 +50,7 @@ export function CivicCameraModal({
           `bukti_kamera_${Date.now()}.jpg`,
         );
 
-        Alert.alert(
-          "Foto Berhasil Diambil",
-          `Foto bukti telah tersimpan ke sandbox lokal:\n${savedFile.fileName}`,
-        );
-
+        // Langsung kembali ke form laporan tanpa pop-up penghambat
         onPhotoSaved(savedFile);
         onClose();
       }
@@ -61,7 +58,7 @@ export function CivicCameraModal({
       console.error("[Camera] Gagal mengambil foto:", error);
       Alert.alert(
         "Gagal Mengambil Foto",
-        "Terjadi kesalahan saat memproses gambar dari kamera.",
+        "Terjadi kesalahan saat memproses gambar dari kamera. Silakan coba lagi.",
       );
     } finally {
       setIsCapturing(false);
@@ -77,29 +74,30 @@ export function CivicCameraModal({
     >
       <View style={styles.container}>
         <CameraView ref={cameraRef} facing={facing} style={StyleSheet.absoluteFill}>
-
           {/* ── TOP OVERLAY ───────────────────────────────────────────── */}
-          <View style={styles.topOverlay}>
-            {/* Status indicator */}
-            <View style={styles.statusPill}>
+          <View
+            style={[
+              styles.topOverlay,
+              { paddingTop: Math.max(insets.top + Spacing.md, Spacing.xl) },
+            ]}
+          >
+            <View style={styles.statusPill} accessibilityRole="text">
               <View style={styles.statusDot} />
               <Text style={styles.statusText}>KAMERA AKTIF</Text>
             </View>
 
-            {/* Close button */}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Tutup kamera"
               style={({ pressed }) => [styles.controlBtn, pressed && styles.controlBtnPressed]}
               onPress={onClose}
             >
-              <X color={Colors.textInverse} size={20} />
+              <X color={LightColors.textInverse} size={20} />
             </Pressable>
           </View>
 
           {/* ── FOCUS GUIDE ───────────────────────────────────────────── */}
           <View style={styles.focusArea}>
-            {/* Corner marks — cleaner than a full dashed border */}
             <View style={styles.focusFrame}>
               <View style={[styles.corner, styles.cornerTL]} />
               <View style={[styles.corner, styles.cornerTR]} />
@@ -114,18 +112,21 @@ export function CivicCameraModal({
           </View>
 
           {/* ── BOTTOM CONTROLS ───────────────────────────────────────── */}
-          <View style={styles.bottomControls}>
-            {/* Flip camera */}
+          <View
+            style={[
+              styles.bottomControls,
+              { paddingBottom: Math.max(insets.bottom + Spacing.lg, Spacing.xxl) },
+            ]}
+          >
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Ganti kamera depan atau belakang"
               style={({ pressed }) => [styles.controlBtn, pressed && styles.controlBtnPressed]}
               onPress={toggleCameraFacing}
             >
-              <RefreshCw color={Colors.textInverse} size={20} />
+              <RefreshCw color={LightColors.textInverse} size={20} />
             </Pressable>
 
-            {/* Shutter */}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Ambil foto bukti laporan"
@@ -138,16 +139,14 @@ export function CivicCameraModal({
               disabled={isCapturing}
             >
               {isCapturing ? (
-                <ActivityIndicator color={Colors.primary} size="small" />
+                <ActivityIndicator color={LightColors.primary} size="small" />
               ) : (
                 <View style={styles.shutterInner} />
               )}
             </Pressable>
 
-            {/* Spacer to balance layout */}
             <View style={{ width: 48 }} />
           </View>
-
         </CameraView>
       </View>
     </Modal>
@@ -159,10 +158,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#000000",
   },
-
-  // Top overlay
   topOverlay: {
-    paddingTop: Platform.OS === "ios" ? 56 : 40,
     paddingHorizontal: Spacing.lg,
     flexDirection: "row",
     justifyContent: "space-between",
@@ -171,41 +167,39 @@ const styles = StyleSheet.create({
   statusPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
+    gap: 8,
     paddingHorizontal: Spacing.md,
-    paddingVertical: 7,
+    paddingVertical: 8,
     borderRadius: Radius.pill,
-    backgroundColor: "rgba(0,0,0,0.60)",
+    backgroundColor: "rgba(0,0,0,0.65)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.15)",
+    borderColor: "rgba(255,255,255,0.18)",
   },
   statusDot: {
-    width: 7,
-    height: 7,
+    width: 8,
+    height: 8,
     borderRadius: 4,
-    backgroundColor: "#22C55E",
+    backgroundColor: LightColors.cameraLiveDot,
   },
   statusText: {
-    color: Colors.textInverse,
-    fontSize: 10,
+    color: LightColors.textInverse,
+    fontSize: 12,
     fontWeight: "800",
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
   },
   controlBtn: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "rgba(0,0,0,0.55)",
+    backgroundColor: "rgba(0,0,0,0.60)",
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.18)",
+    borderColor: "rgba(255,255,255,0.20)",
   },
   controlBtnPressed: {
-    opacity: 0.70,
+    opacity: 0.7,
   },
-
-  // Focus guide
   focusArea: {
     flex: 1,
     alignItems: "center",
@@ -221,7 +215,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     width: 24,
     height: 24,
-    borderColor: "rgba(255,255,255,0.80)",
+    borderColor: "rgba(255,255,255,0.85)",
   },
   cornerTL: {
     top: 0,
@@ -251,18 +245,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.base,
     paddingVertical: 8,
     borderRadius: Radius.sm,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    maxWidth: 260,
+    backgroundColor: "rgba(0,0,0,0.62)",
+    maxWidth: 280,
   },
   focusHint: {
     ...Typography.caption,
-    color: "rgba(255,255,255,0.90)",
+    color: LightColors.textInverse,
     textAlign: "center",
   },
-
-  // Bottom controls
   bottomControls: {
-    paddingBottom: Platform.OS === "ios" ? 48 : 32,
     paddingHorizontal: Spacing.xl,
     flexDirection: "row",
     alignItems: "center",
@@ -273,7 +264,7 @@ const styles = StyleSheet.create({
     height: 72,
     borderRadius: 36,
     borderWidth: 4,
-    borderColor: Colors.textInverse,
+    borderColor: LightColors.textInverse,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(255,255,255,0.18)",
@@ -282,7 +273,7 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 27,
-    backgroundColor: Colors.textInverse,
+    backgroundColor: LightColors.textInverse,
   },
   shutterDisabled: {
     opacity: 0.45,

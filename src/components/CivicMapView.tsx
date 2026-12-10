@@ -2,7 +2,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import MapView, { Marker } from "react-native-maps";
 import { CivicReport, ReportCategory } from "../domain/reports";
-import { Colors, Radius, Shadow } from "../design/tokens";
+import { LightColors, Radius, Shadow } from "../design/tokens";
 
 export interface CivicMapViewProps {
   mapRef: React.RefObject<MapView | null>;
@@ -66,7 +66,7 @@ export function CivicMapView({
             }}
             onPress={() => onSelectReport(report.id)}
             tracksViewChanges={false}
-            accessibilityLabel={`${report.title}, prioritas ${report.severity}`}
+            accessibilityLabel={`${report.title}, kategori ${report.category}, prioritas ${report.severity}`}
           >
             <View
               style={[
@@ -80,7 +80,6 @@ export function CivicMapView({
                   {getCategoryAbbr(report.category)}
                 </Text>
               </View>
-              {/* Callout tail — small downward triangle */}
               <View style={[styles.markerTail, { borderTopColor: color }]} />
             </View>
           </Marker>
@@ -93,29 +92,27 @@ export function CivicMapView({
 const styles = StyleSheet.create({
   markerContainer: {
     alignItems: "center",
-    // Outer ring shows on selection
     borderWidth: 0,
     borderRadius: Radius.sm,
   },
   markerContainerSelected: {
-    // Scale up via transform on the outer wrapper
     transform: [{ scale: 1.18 }],
   },
   markerBody: {
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: Radius.sm,
     alignItems: "center",
     justifyContent: "center",
-    minWidth: 36,
+    minWidth: 40,
     borderWidth: 2,
-    borderColor: Colors.bgSurface,
+    borderColor: LightColors.bgSurface,
     ...Shadow.float,
   },
   markerText: {
-    color: Colors.textInverse,
-    fontSize: 9,
-    fontWeight: "900",
+    color: LightColors.textInverse,
+    fontSize: 11,
+    fontWeight: "800",
     letterSpacing: 0.3,
   },
   markerTail: {
@@ -126,8 +123,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 6,
     borderLeftColor: "transparent",
     borderRightColor: "transparent",
-    // borderTopColor set dynamically per marker
-    borderTopColor: Colors.primary,
+    borderTopColor: LightColors.primary,
     marginTop: -1,
   },
 });

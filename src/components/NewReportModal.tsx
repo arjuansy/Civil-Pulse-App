@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Alert,
   Image,
@@ -12,10 +12,20 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Camera, MapPin, X } from "lucide-react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Camera, MapPin, Trash2, X } from "lucide-react-native";
 import { CivicReport, ReportCategory, ReportSeverity } from "../domain/reports";
 import { saveReportFile } from "../storage/reportFileManager";
-import { Colors, Radius, Shadow, Size, Spacing, Typography } from "../design/tokens";
+import {
+  LightColors,
+  Radius,
+  Shadow,
+  Size,
+  Spacing,
+  ThemeColors,
+  Typography,
+} from "../design/tokens";
+import { useTheme } from "../design/ThemeContext";
 
 interface NewReportModalProps {
   visible: boolean;
@@ -23,8 +33,12 @@ interface NewReportModalProps {
   onClose: () => void;
   onOpenLiveCamera: () => void;
   capturedPhotoUri: string | null;
+  onClearPhoto: () => void;
   onReportCreated: (newReport: CivicReport) => void;
 }
+
+const MAX_TITLE_LENGTH = 80;
+const MAX_DESC_LENGTH = 400;
 
 const CATEGORIES: { key: ReportCategory; label: string; desc: string }[] = [
   { key: "Jalan", label: "Jalan & Drainase", desc: "Jalan berlubang, gorong-gorong tersumbat" },
@@ -44,26 +58,45 @@ export function NewReportModal({
   onClose,
   onOpenLiveCamera,
   capturedPhotoUri,
+  onClearPhoto,
   onReportCreated,
 }: NewReportModalProps) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [category, setCategory] = useState<ReportCategory>("Jalan");
   const [severity, setSeverity] = useState<ReportSeverity>("Sedang");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errors, setErrors] = useState<{ title?: string; description?: string; submit?: string }>({});
+
+  const validate = (): boolean => {
+    const nextErrors: { title?: string; description?: string } = {};
+    if (!title.trim()) {
+      nextErrors.title = "Judul laporan wajib diisi secara singkat.";
+    } else if (title.trim().length < 5) {
+      nextErrors.title = "Judul laporan minimal 5 karakter.";
+    }
+
+    if (!description.trim()) {
+      nextErrors.description = "Deskripsi kondisi lapangan wajib diisi.";
+    } else if (description.trim().length < 10) {
+      nextErrors.description = "Berikan deskripsi minimal 10 karakter agar petugas mudah menindaklanjuti.";
+    }
+
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
 
   const handleSubmit = async () => {
-    if (!title.trim()) {
-      Alert.alert("Data Belum Lengkap", "Harap isi judul laporan secara singkat.");
-      return;
-    }
-    if (!description.trim()) {
-      Alert.alert("Data Belum Lengkap", "Harap berikan deskripsi kondisi lapangan.");
-      return;
-    }
+    if (isSubmitting) return;
+    if (!validate()) return;
 
     try {
       setIsSubmitting(true);
+      setErrors({});
       const reportId = `lapor-${Date.now()}`;
       const lat = userCoords?.latitude ?? -6.9175;
       const lng = userCoords?.longitude ?? 107.6191;
@@ -81,25 +114,31 @@ export function NewReportModal({
         photoUri: capturedPhotoUri ?? undefined,
       };
 
-      // Simpan ke sandbox FileSystem sebagai bukti offline
       const fileName = `laporan_${reportId}.json`;
       await saveReportFile(fileName, JSON.stringify(reportObject, null, 2));
 
-      Alert.alert(
-        Platform.OS === "web" ? "Laporan Tersimpan (Demo)" : "Laporan Berhasil Dikirim!",
-        Platform.OS === "web"
-          ? "Laporan tersimpan sementara di memori tab browser."
-          : "Laporan infrastruktur telah terdaftar, disimpan ke sandbox lokal, dan diteruskan ke tim dinas terkait.",
-      );
-
       onReportCreated(reportObject);
-      // Reset form
+
+      // Reset form & foto agar tidak terbawa ke laporan berikutnya
       setTitle("");
       setDescription("");
+      setCategory("Jalan");
+      setSeverity("Sedang");
+      setErrors({});
+      onClearPhoto();
       onClose();
+
+      if (Platform.OS !== "web") {
+        Alert.alert(
+          "Laporan Terkirim",
+          "Terima kasih atas partisipasi Anda. Laporan telah tercatat dan siap diverifikasi.",
+        );
+      }
     } catch (error) {
       console.error("Gagal menyimpan laporan baru:", error);
-      Alert.alert("Gagal Mengirim", "Terjadi kesalahan saat menyimpan berkas laporan.");
+      setErrors({
+        submit: "Terjadi kendala saat menyimpan laporan. Silakan coba beberapa saat lagi.",
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -117,33 +156,47 @@ export function NewReportModal({
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         {/* Header Bar */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.headerTitle}>Buat Laporan Baru</Text>
-            <Text style={styles.headerSubtitle}>SDG 11: Infrastruktur Kota Berkelanjutan</Text>
+        <View
+          style={[
+            styles.headerWrap,
+            { paddingTop: Platform.OS === "android" ? Math.max(insets.top, 0) : 0 },
+          ]}
+        >
+          <View style={styles.header}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.headerTitle}>Buat Laporan Baru</Text>
+              <Text style={styles.headerSubtitle}>Bantu percepat perbaikan fasilitas kota</Text>
+            </View>
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [
+                styles.closeBtn,
+                pressed && styles.pressablePressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Tutup formulir buat laporan"
+            >
+              <X color={colors.textSecondary} size={20} />
+            </Pressable>
           </View>
-          <Pressable
-            onPress={onClose}
-            style={({ pressed }) => [
-              styles.closeBtn,
-              pressed && styles.pressablePressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Batal buat laporan"
-          >
-            <X color={Colors.textSecondary} size={20} />
-          </Pressable>
         </View>
 
         <ScrollView
           style={styles.scrollContent}
+          contentContainerStyle={styles.scrollInner}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
+          {errors.submit ? (
+            <View style={styles.submitErrorBanner} accessibilityRole="alert">
+              <Text style={styles.submitErrorText}>{errors.submit}</Text>
+            </View>
+          ) : null}
+
           {/* Langkah 1: Kategori */}
           <View style={styles.formSection}>
-            <Text style={styles.sectionHeading}>1. PILIH KATEGORI KERUSAKAN</Text>
-            <View style={styles.categoryGrid}>
+            <Text style={styles.sectionHeading}>1. KATEGORI KERUSAKAN</Text>
+            <View style={styles.categoryGrid} accessibilityRole="radiogroup">
               {CATEGORIES.map((cat) => {
                 const isSelected = category === cat.key;
                 return (
@@ -156,7 +209,8 @@ export function NewReportModal({
                     ]}
                     onPress={() => setCategory(cat.key)}
                     accessibilityRole="radio"
-                    accessibilityState={{ selected: isSelected }}
+                    accessibilityState={{ checked: isSelected }}
+                    accessibilityLabel={`${cat.label}: ${cat.desc}`}
                   >
                     <View style={styles.radioRow}>
                       <View
@@ -183,27 +237,42 @@ export function NewReportModal({
 
           {/* Langkah 2: Bukti Foto Kamera */}
           <View style={styles.formSection}>
-            <Text style={styles.sectionHeading}>2. FOTO BUKTI LAPANGAN</Text>
+            <Text style={styles.sectionHeading}>2. FOTO BUKTI LAPANGAN (OPSIONAL)</Text>
             {capturedPhotoUri ? (
               <View style={styles.photoPreviewBox}>
                 <Image
                   source={{ uri: capturedPhotoUri }}
                   style={styles.photoPreview}
                   resizeMode="cover"
+                  accessibilityLabel="Pratinjau foto bukti lapangan"
                 />
                 <View style={styles.photoOverlayBadge}>
-                  <Text style={styles.photoOverlayText}>Watermark Spasial Aktif</Text>
+                  <Text style={styles.photoOverlayText}>Foto Terlampir</Text>
                 </View>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.retakeBtn,
-                    pressed && styles.pressablePressed,
-                  ]}
-                  onPress={onOpenLiveCamera}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.retakeBtnText}>Ambil Ulang Foto</Text>
-                </Pressable>
+                <View style={styles.photoActionsRow}>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.removePhotoBtn,
+                      pressed && styles.pressablePressed,
+                    ]}
+                    onPress={onClearPhoto}
+                    accessibilityRole="button"
+                    accessibilityLabel="Hapus foto bukti"
+                  >
+                    <Trash2 color={LightColors.textInverse} size={16} />
+                  </Pressable>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.retakeBtn,
+                      pressed && styles.pressablePressed,
+                    ]}
+                    onPress={onOpenLiveCamera}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ambil ulang foto bukti"
+                  >
+                    <Text style={styles.retakeBtnText}>Ambil Ulang</Text>
+                  </Pressable>
+                </View>
               </View>
             ) : (
               <Pressable
@@ -216,11 +285,11 @@ export function NewReportModal({
                 accessibilityLabel="Buka kamera untuk mengambil foto bukti"
               >
                 <View style={styles.cameraIconCircle}>
-                  <Camera color={Colors.primary} size={24} />
+                  <Camera color={colors.primary} size={24} />
                 </View>
-                <Text style={styles.cameraTriggerTitle}>Buka Kamera Perangkat</Text>
+                <Text style={styles.cameraTriggerTitle}>Ambil Foto di Lokasi</Text>
                 <Text style={styles.cameraTriggerSub}>
-                  Ambil foto langsung di lokasi kerusakan untuk verifikasi otomatis
+                  Foto langsung membantu petugas memverifikasi kondisi kerusakan lebih cepat
                 </Text>
               </Pressable>
             )}
@@ -228,18 +297,19 @@ export function NewReportModal({
 
           {/* Langkah 3: Konfirmasi Lokasi GPS */}
           <View style={styles.formSection}>
-            <Text style={styles.sectionHeading}>3. KOORDINAT LOKASI SPASIAL</Text>
+            <Text style={styles.sectionHeading}>3. LOKASI KEJADIAN</Text>
             <View style={styles.locationConfirmBox}>
               <View style={styles.locationIconWrap}>
-                <MapPin color={Colors.primary} size={20} />
+                <MapPin color={colors.primary} size={20} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.locationTitle}>
-                  {userCoords ? "Koordinat GPS Terkunci" : "Menggunakan Koordinat Kota Default"}
+                  {userCoords ? "Koordinat GPS Terkunci" : "Menggunakan Lokasi Kota Default"}
                 </Text>
                 <Text style={styles.locationCoords}>
-                  Lat: {userCoords?.latitude.toFixed(5) ?? "-6.91750"}, Lng:{" "}
-                  {userCoords?.longitude.toFixed(5) ?? "107.61910"}
+                  {userCoords
+                    ? `${userCoords.latitude.toFixed(5)}, ${userCoords.longitude.toFixed(5)}`
+                    : "-6.91750, 107.61910 · Aktifkan GPS di tab Peta untuk akurasi lebih tinggi"}
                 </Text>
               </View>
             </View>
@@ -248,28 +318,67 @@ export function NewReportModal({
           {/* Langkah 4: Rincian & Prioritas */}
           <View style={styles.formSection}>
             <Text style={styles.sectionHeading}>4. DETAIL LAPORAN</Text>
-            <Text style={styles.inputLabel}>Judul Laporan Singkat</Text>
-            <TextInput
-              style={styles.textInput}
-              placeholder="Contoh: Aspal amblas depan halte bus"
-              placeholderTextColor={Colors.textMuted}
-              value={title}
-              onChangeText={setTitle}
-            />
 
-            <Text style={styles.inputLabel}>Deskripsi Kondisi</Text>
+            <View style={styles.labelRow}>
+              <Text style={styles.inputLabel}>
+                Judul Laporan <Text style={styles.requiredMark}>*</Text>
+              </Text>
+              <Text style={styles.charCount}>
+                {title.length}/{MAX_TITLE_LENGTH}
+              </Text>
+            </View>
             <TextInput
-              style={[styles.textInput, styles.textArea]}
-              placeholder="Jelaskan dampak kerusakan, ukuran lubang, atau potensi bahaya..."
-              placeholderTextColor={Colors.textMuted}
+              style={[styles.textInput, errors.title && styles.textInputError]}
+              placeholder="Contoh: Aspal amblas depan halte bus"
+              placeholderTextColor={colors.textMuted}
+              value={title}
+              maxLength={MAX_TITLE_LENGTH}
+              onChangeText={(val) => {
+                setTitle(val);
+                if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }));
+              }}
+              accessibilityLabel="Judul laporan singkat"
+            />
+            {errors.title ? (
+              <Text style={styles.inlineError} accessibilityRole="alert">
+                {errors.title}
+              </Text>
+            ) : null}
+
+            <View style={styles.labelRow}>
+              <Text style={styles.inputLabel}>
+                Deskripsi Kondisi <Text style={styles.requiredMark}>*</Text>
+              </Text>
+              <Text style={styles.charCount}>
+                {description.length}/{MAX_DESC_LENGTH}
+              </Text>
+            </View>
+            <TextInput
+              style={[
+                styles.textInput,
+                styles.textArea,
+                errors.description && styles.textInputError,
+              ]}
+              placeholder="Jelaskan dampak kerusakan, perkiraan ukuran, atau potensi bahaya..."
+              placeholderTextColor={colors.textMuted}
               multiline
               numberOfLines={4}
+              maxLength={MAX_DESC_LENGTH}
               value={description}
-              onChangeText={setDescription}
+              onChangeText={(val) => {
+                setDescription(val);
+                if (errors.description) setErrors((prev) => ({ ...prev, description: undefined }));
+              }}
+              accessibilityLabel="Deskripsi kondisi lapangan"
             />
+            {errors.description ? (
+              <Text style={styles.inlineError} accessibilityRole="alert">
+                {errors.description}
+              </Text>
+            ) : null}
 
-            <Text style={styles.inputLabel}>Tingkat Urgensi / Prioritas</Text>
-            <View style={styles.severityRow}>
+            <Text style={styles.inputLabel}>Tingkat Urgensi</Text>
+            <View style={styles.severityRow} accessibilityRole="radiogroup">
               {SEVERITIES.map((s) => {
                 const isSelected = severity === s.key;
                 return (
@@ -282,7 +391,8 @@ export function NewReportModal({
                     ]}
                     onPress={() => setSeverity(s.key)}
                     accessibilityRole="radio"
-                    accessibilityState={{ selected: isSelected }}
+                    accessibilityState={{ checked: isSelected }}
+                    accessibilityLabel={`Tingkat urgensi ${s.label}`}
                   >
                     <Text
                       style={[
@@ -300,298 +410,380 @@ export function NewReportModal({
         </ScrollView>
 
         {/* Submit Bar */}
-        <View style={styles.submitBar}>
-          <Pressable
-            style={[
-              styles.submitButton,
-              isSubmitting && { opacity: 0.6 },
-            ]}
-            onPress={handleSubmit}
-            disabled={isSubmitting}
-            accessibilityRole="button"
-          >
-            <Text style={styles.submitButtonText}>
-              {isSubmitting ? "Menyimpan ke Sandbox..." : "Kirim Laporan Resmi"}
-            </Text>
-          </Pressable>
+        <View
+          style={[
+            styles.submitBarWrap,
+            { paddingBottom: Math.max(insets.bottom, Spacing.base) },
+          ]}
+        >
+          <View style={styles.submitBar}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.submitButton,
+                isSubmitting && { opacity: 0.6 },
+                pressed && !isSubmitting && styles.pressablePressed,
+              ]}
+              onPress={handleSubmit}
+              disabled={isSubmitting}
+              accessibilityRole="button"
+              accessibilityLabel="Kirim laporan kerusakan"
+            >
+              <Text style={styles.submitButtonText}>
+                {isSubmitting ? "Mengirim Laporan..." : "Kirim Laporan"}
+              </Text>
+            </Pressable>
+          </View>
         </View>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.bgMain,
-  },
-  header: {
-    width: "100%",
-    maxWidth: 720,
-    alignSelf: "center",
-    height: 64,
-    paddingHorizontal: Spacing.lg,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: Colors.bgSurface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderSubtle,
-  },
-  headerTitle: {
-    ...Typography.h2,
-    fontSize: 17,
-  },
-  headerSubtitle: {
-    ...Typography.caption,
-    fontSize: 11,
-    color: Colors.primary,
-  },
-  closeBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.bgSubtle,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  pressablePressed: {
-    opacity: 0.8,
-  },
-  scrollContent: {
-    flex: 1,
-    width: "100%",
-    maxWidth: 720,
-    alignSelf: "center",
-    padding: Spacing.base,
-  },
-  formSection: {
-    backgroundColor: Colors.bgSurface,
-    borderRadius: Radius.lg,
-    padding: Spacing.base,
-    marginBottom: Spacing.base,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    ...Shadow.card,
-  },
-  sectionHeading: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: Colors.primary,
-    letterSpacing: 0.8,
-    marginBottom: Spacing.md,
-  },
-  categoryGrid: {
-    gap: Spacing.sm,
-  },
-  categoryCard: {
-    minHeight: 48,
-    padding: Spacing.md,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.borderDefault,
-    backgroundColor: Colors.bgSubtle,
-  },
-  categoryCardSelected: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.mintLight,
-  },
-  radioRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    marginBottom: 2,
-  },
-  radioDot: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: Colors.textMuted,
-  },
-  radioDotSelected: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primary,
-  },
-  categoryName: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: Colors.textPrimary,
-  },
-  categoryNameSelected: {
-    color: Colors.primaryDark,
-  },
-  categoryDesc: {
-    ...Typography.caption,
-    paddingLeft: 24,
-    marginTop: 2,
-  },
-  cameraTriggerBox: {
-    borderWidth: 2,
-    borderColor: Colors.borderDefault,
-    borderStyle: "dashed",
-    borderRadius: Radius.md,
-    padding: Spacing.lg,
-    alignItems: "center",
-    backgroundColor: Colors.bgSubtle,
-  },
-  cameraIconCircle: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: Colors.mintLight,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: Spacing.sm,
-  },
-  cameraTriggerTitle: {
-    ...Typography.h3,
-    fontSize: 14,
-  },
-  cameraTriggerSub: {
-    ...Typography.caption,
-    textAlign: "center",
-    marginTop: 4,
-    maxWidth: 260,
-  },
-  photoPreviewBox: {
-    borderRadius: Radius.md,
-    overflow: "hidden",
-    height: 190,
-    position: "relative",
-  },
-  photoPreview: {
-    width: "100%",
-    height: "100%",
-  },
-  photoOverlayBadge: {
-    position: "absolute",
-    top: 8,
-    left: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: Radius.sm,
-    backgroundColor: "rgba(18, 76, 61, 0.8)",
-  },
-  photoOverlayText: {
-    color: Colors.textInverse,
-    fontSize: 10,
-    fontWeight: "700",
-  },
-  retakeBtn: {
-    position: "absolute",
-    bottom: 8,
-    right: 8,
-    minHeight: 48,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: Radius.sm,
-    backgroundColor: "rgba(0,0,0,0.75)",
-  },
-  retakeBtnText: {
-    color: Colors.textInverse,
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  locationConfirmBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.md,
-    padding: Spacing.md,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.bgSubtle,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-  },
-  locationIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.mintLight,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  locationTitle: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: Colors.textPrimary,
-  },
-  locationCoords: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  inputLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: Colors.textSecondary,
-    marginBottom: 6,
-    marginTop: 8,
-  },
-  textInput: {
-    backgroundColor: Colors.bgSubtle,
-    borderWidth: 1,
-    borderColor: Colors.borderDefault,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: Colors.textPrimary,
-  },
-  textArea: {
-    minHeight: 80,
-    textAlignVertical: "top",
-  },
-  severityRow: {
-    flexDirection: "row",
-    gap: Spacing.sm,
-    marginTop: 4,
-  },
-  severityChip: {
-    flex: 1,
-    minHeight: 48,
-    paddingVertical: 12,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.bgSubtle,
-    borderWidth: 1,
-    borderColor: Colors.borderDefault,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  severityChipSelected: {
-    backgroundColor: Colors.mintLight,
-    borderColor: Colors.primary,
-  },
-  severityText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: Colors.textSecondary,
-  },
-  severityTextSelected: {
-    color: Colors.primary,
-    fontWeight: "700",
-  },
-  submitBar: {
-    width: "100%",
-    maxWidth: 720,
-    alignSelf: "center",
-    padding: Spacing.base,
-    backgroundColor: Colors.bgSurface,
-    borderTopWidth: 1,
-    borderTopColor: Colors.borderSubtle,
-  },
-  submitButton: {
-    height: Size.buttonHeight,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    ...Shadow.card,
-  },
-  submitButtonText: {
-    color: Colors.textInverse,
-    fontSize: 14,
-    fontWeight: "800",
-    letterSpacing: 0.3,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.bgMain,
+    },
+    headerWrap: {
+      backgroundColor: colors.bgSurface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    header: {
+      width: "100%",
+      maxWidth: 720,
+      alignSelf: "center",
+      minHeight: 64,
+      paddingHorizontal: Spacing.lg,
+      paddingVertical: Spacing.sm,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: Spacing.sm,
+    },
+    headerTitle: {
+      ...Typography.h2,
+      color: colors.textPrimary,
+    },
+    headerSubtitle: {
+      ...Typography.caption,
+      color: colors.primary,
+    },
+    closeBtn: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.bgSubtle,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    pressablePressed: {
+      opacity: 0.8,
+    },
+    scrollContent: {
+      flex: 1,
+    },
+    scrollInner: {
+      width: "100%",
+      maxWidth: 720,
+      alignSelf: "center",
+      padding: Spacing.base,
+      paddingBottom: Spacing.xl,
+    },
+    submitErrorBanner: {
+      backgroundColor: colors.criticalSurface,
+      borderWidth: 1,
+      borderColor: colors.criticalBorder,
+      borderRadius: Radius.md,
+      padding: Spacing.md,
+      marginBottom: Spacing.base,
+    },
+    submitErrorText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.criticalText,
+      lineHeight: 19,
+    },
+    formSection: {
+      backgroundColor: colors.bgSurface,
+      borderRadius: Radius.lg,
+      padding: Spacing.base,
+      marginBottom: Spacing.base,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      ...Shadow.card,
+    },
+    sectionHeading: {
+      fontSize: 12,
+      fontWeight: "800",
+      color: colors.primary,
+      letterSpacing: 0.6,
+      marginBottom: Spacing.md,
+    },
+    categoryGrid: {
+      gap: Spacing.sm,
+    },
+    categoryCard: {
+      minHeight: Size.touchTarget,
+      padding: Spacing.md,
+      borderRadius: Radius.md,
+      borderWidth: 1,
+      borderColor: colors.borderDefault,
+      backgroundColor: colors.bgSubtle,
+    },
+    categoryCardSelected: {
+      borderColor: colors.primary,
+      backgroundColor: colors.mintLight,
+    },
+    radioRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: Spacing.sm,
+      marginBottom: 2,
+    },
+    radioDot: {
+      width: 16,
+      height: 16,
+      borderRadius: 8,
+      borderWidth: 2,
+      borderColor: colors.textMuted,
+    },
+    radioDotSelected: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primary,
+    },
+    categoryName: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: colors.textPrimary,
+    },
+    categoryNameSelected: {
+      color: colors.primary,
+    },
+    categoryDesc: {
+      ...Typography.caption,
+      color: colors.textSecondary,
+      paddingLeft: 24,
+      marginTop: 2,
+    },
+    cameraTriggerBox: {
+      borderWidth: 2,
+      borderColor: colors.borderDefault,
+      borderStyle: "dashed",
+      borderRadius: Radius.md,
+      padding: Spacing.lg,
+      alignItems: "center",
+      backgroundColor: colors.bgSubtle,
+      minHeight: 132,
+      justifyContent: "center",
+    },
+    cameraIconCircle: {
+      width: 50,
+      height: 50,
+      borderRadius: 25,
+      backgroundColor: colors.mintLight,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: Spacing.sm,
+    },
+    cameraTriggerTitle: {
+      ...Typography.h3,
+      color: colors.textPrimary,
+    },
+    cameraTriggerSub: {
+      ...Typography.caption,
+      color: colors.textSecondary,
+      textAlign: "center",
+      marginTop: 4,
+      maxWidth: 280,
+    },
+    photoPreviewBox: {
+      borderRadius: Radius.md,
+      overflow: "hidden",
+      height: 200,
+      position: "relative",
+    },
+    photoPreview: {
+      width: "100%",
+      height: "100%",
+    },
+    photoOverlayBadge: {
+      position: "absolute",
+      top: 10,
+      left: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: Radius.sm,
+      backgroundColor: "rgba(18, 76, 61, 0.88)",
+    },
+    photoOverlayText: {
+      color: LightColors.textInverse,
+      fontSize: 12,
+      fontWeight: "700",
+    },
+    photoActionsRow: {
+      position: "absolute",
+      bottom: 10,
+      right: 10,
+      flexDirection: "row",
+      gap: Spacing.sm,
+    },
+    removePhotoBtn: {
+      width: 48,
+      height: 48,
+      borderRadius: Radius.sm,
+      backgroundColor: "rgba(180, 35, 35, 0.88)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    retakeBtn: {
+      minHeight: 48,
+      paddingHorizontal: Spacing.md,
+      borderRadius: Radius.sm,
+      backgroundColor: "rgba(0,0,0,0.78)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    retakeBtnText: {
+      color: LightColors.textInverse,
+      fontSize: 12,
+      fontWeight: "700",
+    },
+    locationConfirmBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: Spacing.md,
+      padding: Spacing.md,
+      borderRadius: Radius.md,
+      backgroundColor: colors.bgSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    locationIconWrap: {
+      width: 40,
+      height: 40,
+      borderRadius: Radius.sm,
+      backgroundColor: colors.mintLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    locationTitle: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: colors.textPrimary,
+    },
+    locationCoords: {
+      fontSize: 12,
+      lineHeight: 18,
+      color: colors.textSecondary,
+      marginTop: 2,
+    },
+    labelRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 10,
+      marginBottom: 6,
+    },
+    inputLabel: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.textPrimary,
+      marginTop: 8,
+      marginBottom: 6,
+    },
+    requiredMark: {
+      color: colors.criticalText,
+      fontWeight: "700",
+    },
+    charCount: {
+      fontSize: 12,
+      color: colors.textMuted,
+      ...Typography.tabularNums,
+    },
+    textInput: {
+      minHeight: Size.inputHeight,
+      backgroundColor: colors.bgSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderDefault,
+      borderRadius: Radius.sm,
+      paddingHorizontal: Spacing.md,
+      paddingVertical: 10,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
+    textInputError: {
+      borderColor: colors.criticalText,
+      borderWidth: 1.5,
+    },
+    textArea: {
+      minHeight: 96,
+      textAlignVertical: "top",
+    },
+    inlineError: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.criticalText,
+      marginTop: 4,
+      marginBottom: 4,
+      lineHeight: 17,
+    },
+    severityRow: {
+      flexDirection: "row",
+      gap: Spacing.sm,
+      marginTop: 4,
+    },
+    severityChip: {
+      flex: 1,
+      minHeight: Size.touchTarget,
+      paddingVertical: 12,
+      paddingHorizontal: 6,
+      borderRadius: Radius.sm,
+      backgroundColor: colors.bgSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderDefault,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    severityChipSelected: {
+      backgroundColor: colors.mintLight,
+      borderColor: colors.primary,
+    },
+    severityText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.textSecondary,
+      textAlign: "center",
+    },
+    severityTextSelected: {
+      color: colors.primary,
+      fontWeight: "700",
+    },
+    submitBarWrap: {
+      backgroundColor: colors.bgSurface,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderSubtle,
+      paddingTop: Spacing.md,
+      paddingHorizontal: Spacing.base,
+    },
+    submitBar: {
+      width: "100%",
+      maxWidth: 720,
+      alignSelf: "center",
+    },
+    submitButton: {
+      height: Size.buttonHeight,
+      borderRadius: Radius.sm,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+      ...Shadow.card,
+    },
+    submitButtonText: {
+      color: colors.textInverse,
+      fontSize: 15,
+      fontWeight: "800",
+      letterSpacing: 0.2,
+    },
+  });

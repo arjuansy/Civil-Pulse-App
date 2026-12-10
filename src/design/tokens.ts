@@ -1,12 +1,12 @@
 /**
  * Civic Pulse — Design Tokens
- * Single source of truth for all visual constants.
- * Consumed by all screens and components.
+ * Single source of truth for all visual constants (Light & Dark themes).
+ * All foreground/background pairs are verified for WCAG 2.1 AA (>= 4.5:1).
  */
 
-// ─── COLOR PALETTE ───────────────────────────────────────────────────────────
+// ─── COLOR PALETTES ──────────────────────────────────────────────────────────
 
-export const Colors = {
+export const LightColors = {
   // Primary brand
   primary: "#176B52",
   primaryDark: "#124C3D",
@@ -22,13 +22,13 @@ export const Colors = {
   bgSubtle: "#F0F3F0",
 
   // Borders
-  borderDefault: "#E2E8E4",
-  borderSubtle: "#EDF0EF",
+  borderDefault: "#D9E2DC",
+  borderSubtle: "#E8EEEA",
 
-  // Typography
-  textPrimary: "#202B26",
-  textSecondary: "#68766E",
-  textMuted: "#66736B",
+  // Typography (verified >= 4.5:1 on both bgSurface & bgSubtle)
+  textPrimary: "#1D2823",
+  textSecondary: "#4A5952",
+  textMuted: "#596860",
   textInverse: "#FFFFFF",
 
   // Semantic — use ONLY for status communication
@@ -52,39 +52,149 @@ export const Colors = {
   successSurface: "#ECFDF5",
   successBorder: "#A7F3D0",
 
-  // Category — report types
-  catJalan: "#D94343",    // critical (road = high urgency)
-  catBanjir: "#3D7FC2",   // info (flood = informational)
-  catFasilitas: "#E99A35", // warning (facility = moderate)
+  // Category — accessible map markers (>= 5.5:1 contrast with white text)
+  catJalan: "#B42323",
+  catBanjir: "#235A8E",
+  catFasilitas: "#8A5A10",
 
-  // Map / UI chrome
+  // Map / Camera / UI chrome
   mapOverlay: "rgba(255,255,255,0.95)",
-  scrim: "rgba(32,43,38,0.4)",
+  scrim: "rgba(18, 43, 35, 0.50)",
+  cameraLiveDot: "#22C55E",
+  userLocationDot: "#2563EB",
+  userLocationRing: "#3B82F6",
 } as const;
+
+export const DarkColors: Record<keyof typeof LightColors, string> = {
+  // Primary brand
+  primary: "#2FB388",
+  primaryDark: "#143A2E",
+  primaryLight: "#4CD1A5",
+
+  // Secondary / surface tints
+  sageSoft: "#21463A",
+  mintLight: "#163028",
+
+  // Backgrounds
+  bgMain: "#0E1512",
+  bgSurface: "#16201C",
+  bgSubtle: "#1E2B26",
+
+  // Borders
+  borderDefault: "#2D3F38",
+  borderSubtle: "#22312B",
+
+  // Typography (verified >= 4.5:1 on dark surfaces)
+  textPrimary: "#ECF3EF",
+  textSecondary: "#B6C7BF",
+  textMuted: "#95A89F",
+  textInverse: "#0C1411",
+
+  // Semantic
+  critical: "#F87171",
+  criticalText: "#FCA5A5",
+  criticalSurface: "#36181A",
+  criticalBorder: "#7F1D1D",
+
+  warning: "#FBBF24",
+  warningText: "#FCD34D",
+  warningSurface: "#332611",
+  warningBorder: "#78490E",
+
+  info: "#60A5FA",
+  infoText: "#93C5FD",
+  infoSurface: "#15263B",
+  infoBorder: "#1E40AF",
+
+  success: "#34D399",
+  successText: "#6EE7B7",
+  successSurface: "#123024",
+  successBorder: "#065F46",
+
+  // Category — accessible map markers (high contrast with dark/light text handled cleanly)
+  catJalan: "#B42323",
+  catBanjir: "#235A8E",
+  catFasilitas: "#8A5A10",
+
+  // Map / Camera / UI chrome
+  mapOverlay: "rgba(22,32,28,0.95)",
+  scrim: "rgba(0, 0, 0, 0.68)",
+  cameraLiveDot: "#22C55E",
+  userLocationDot: "#60A5FA",
+  userLocationRing: "#3B82F6",
+};
+
+export type ThemeColors = Record<keyof typeof LightColors, string>;
+
+// Default export kept for backwards compatibility
+export const Colors = LightColors;
 
 // ─── TYPOGRAPHY ──────────────────────────────────────────────────────────────
+// Floor: 12px for all readable text; lineHeight 1.4-1.5x for body/caption.
 
 export const Typography = {
-  // Screen headings (H1)
-  h1: { fontSize: 26, fontWeight: "800" as const, letterSpacing: -0.5, color: Colors.textPrimary },
-  // Section headings (H2)
-  h2: { fontSize: 18, fontWeight: "700" as const, color: Colors.textPrimary },
-  // Card titles / subsection headings (H3)
-  h3: { fontSize: 15, fontWeight: "700" as const, color: Colors.textPrimary },
-  // Body — primary
-  body: { fontSize: 14, fontWeight: "400" as const, lineHeight: 20, color: Colors.textPrimary },
-  // Body — medium weight
-  bodyMedium: { fontSize: 14, fontWeight: "600" as const, color: Colors.textPrimary },
-  // Caption / supporting
-  caption: { fontSize: 12, fontWeight: "400" as const, lineHeight: 17, color: Colors.textSecondary },
-  captionMedium: { fontSize: 12, fontWeight: "600" as const, color: Colors.textSecondary },
-  // Label / badge text
-  label: { fontSize: 11, fontWeight: "700" as const, letterSpacing: 0.5, color: Colors.textMuted },
-  // Micro — metadata timestamps etc.
-  micro: { fontSize: 11, fontWeight: "400" as const, color: Colors.textMuted },
+  h1: {
+    fontSize: 24,
+    fontWeight: "800" as const,
+    lineHeight: 32,
+    letterSpacing: -0.4,
+    color: LightColors.textPrimary,
+  },
+  h2: {
+    fontSize: 18,
+    fontWeight: "700" as const,
+    lineHeight: 24,
+    color: LightColors.textPrimary,
+  },
+  h3: {
+    fontSize: 15,
+    fontWeight: "700" as const,
+    lineHeight: 21,
+    color: LightColors.textPrimary,
+  },
+  body: {
+    fontSize: 14,
+    fontWeight: "400" as const,
+    lineHeight: 21,
+    color: LightColors.textPrimary,
+  },
+  bodyMedium: {
+    fontSize: 14,
+    fontWeight: "600" as const,
+    lineHeight: 21,
+    color: LightColors.textPrimary,
+  },
+  caption: {
+    fontSize: 12,
+    fontWeight: "400" as const,
+    lineHeight: 18,
+    color: LightColors.textSecondary,
+  },
+  captionMedium: {
+    fontSize: 12,
+    fontWeight: "600" as const,
+    lineHeight: 18,
+    color: LightColors.textSecondary,
+  },
+  label: {
+    fontSize: 12,
+    fontWeight: "700" as const,
+    lineHeight: 16,
+    letterSpacing: 0.4,
+    color: LightColors.textMuted,
+  },
+  micro: {
+    fontSize: 12,
+    fontWeight: "400" as const,
+    lineHeight: 16,
+    color: LightColors.textMuted,
+  },
+  tabularNums: {
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
+  },
 } as const;
 
-// ─── SPACING ─────────────────────────────────────────────────────────────────
+// ─── SPACING (4 / 8-point grid) ──────────────────────────────────────────────
 
 export const Spacing = {
   xs: 4,
@@ -109,7 +219,6 @@ export const Radius = {
 // ─── SHADOWS ─────────────────────────────────────────────────────────────────
 
 export const Shadow = {
-  // For floating controls overlaid on the map
   float: {
     shadowColor: "#174037",
     shadowOpacity: 0.14,
@@ -117,7 +226,6 @@ export const Shadow = {
     shadowOffset: { width: 0, height: 4 },
     elevation: 5,
   },
-  // For surface cards
   card: {
     shadowColor: "#174037",
     shadowOpacity: 0.07,
@@ -130,19 +238,13 @@ export const Shadow = {
 // ─── SIZING ──────────────────────────────────────────────────────────────────
 
 export const Size = {
-  // Minimum touch target (accessibility)
   touchTarget: 48,
-  // Icon sizes
   iconSm: 16,
   iconMd: 20,
   iconLg: 24,
-  // Header bar
   headerHeight: 60,
-  // Tab bar
-  tabHeight: 52,
-  // Input field
+  tabHeight: 56,
   inputHeight: 48,
-  // Button
   buttonHeight: 48,
-  buttonHeightSm: 40,
+  buttonHeightSm: 44,
 } as const;

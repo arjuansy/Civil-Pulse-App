@@ -1,16 +1,24 @@
-import React from "react";
+import React, { useMemo } from "react";
 import {
-  Pressable,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import { Settings } from "lucide-react-native";
+import { Moon, Settings, Smartphone, Sun } from "lucide-react-native";
 import { CivicUserSession } from "../storage/secureStore";
 import { CivicPermissionType, PermissionState } from "../hooks/useJustInTimePermissions";
-import { Colors, Radius, Shadow, Size, Spacing, Typography } from "../design/tokens";
+import {
+  Radius,
+  Shadow,
+  Size,
+  Spacing,
+  ThemeColors,
+  Typography,
+} from "../design/tokens";
+import { ThemePreference, useTheme } from "../design/ThemeContext";
 
 interface VaultProfileScreenProps {
   activeSession: CivicUserSession | null;
@@ -22,6 +30,13 @@ interface VaultProfileScreenProps {
   onOpenDeviceSettings: () => void;
 }
 
+const PERMISSION_LABELS: Record<PermissionState, string> = {
+  granted: "Diizinkan",
+  denied: "Belum diizinkan",
+  blocked: "Diblokir di perangkat",
+  undetermined: "Belum diatur",
+};
+
 export function VaultProfileScreen({
   activeSession,
   onLogout,
@@ -31,7 +46,42 @@ export function VaultProfileScreen({
   onRequestPermission,
   onOpenDeviceSettings,
 }: VaultProfileScreenProps) {
+  const { colors, preference, setPreference } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const isWeb = Platform.OS === "web";
+
+  const themeOptions: { key: ThemePreference; label: string; icon: React.ReactNode }[] = [
+    {
+      key: "system",
+      label: "Otomatis",
+      icon: (
+        <Smartphone
+          size={16}
+          color={preference === "system" ? colors.textInverse : colors.textSecondary}
+        />
+      ),
+    },
+    {
+      key: "light",
+      label: "Terang",
+      icon: (
+        <Sun
+          size={16}
+          color={preference === "light" ? colors.textInverse : colors.textSecondary}
+        />
+      ),
+    },
+    {
+      key: "dark",
+      label: "Gelap",
+      icon: (
+        <Moon
+          size={16}
+          color={preference === "dark" ? colors.textInverse : colors.textSecondary}
+        />
+      ),
+    },
+  ];
 
   return (
     <ScrollView
@@ -40,16 +90,16 @@ export function VaultProfileScreen({
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
     >
-      {/* ── 1. ACCOUNT LOGIN & SECURE STORE ──────────────────────────── */}
+      {/* ── 1. AKUN WARGA ─────────────────────────────────────────────── */}
       <View style={styles.cardSection}>
         <View style={styles.sectionBadge}>
-          <Text style={styles.sectionBadgeText}>1. AKUN WARGA · EXPO SECURESTORE</Text>
+          <Text style={styles.sectionBadgeText}>AKUN WARGA</Text>
         </View>
-        <Text style={styles.sectionTitle}>Akun Warga Aktif</Text>
+        <Text style={styles.sectionTitle}>Profil &amp; Keamanan Akun</Text>
         <Text style={styles.sectionSubtitle}>
           {isWeb
-            ? "Di mode web, sesi & kredensial disimpan di localStorage browser. Gunakan Expo Go / build native untuk enkripsi hardware."
-            : "Sesi autentikasi disimpan dengan Expo SecureStore di Android Keystore atau iOS Keychain."}
+            ? "Sesi login Anda tersimpan di penyimpanan lokal browser pada perangkat ini."
+            : "Sesi login Anda dilindungi enkripsi bawaan perangkat (Keystore / Keychain)."}
         </Text>
 
         {initialDataError ? (
@@ -58,38 +108,35 @@ export function VaultProfileScreen({
           </Text>
         ) : null}
 
-        {/* Session state, without exposing the stored token */}
         <View style={styles.sessionStatusBox}>
-          <Text style={styles.sessionBoxTitle}>
-            {isWeb ? "Status Sesi Browser:" : "Status Sesi SecureStore:"}
-          </Text>
+          <Text style={styles.sessionBoxTitle}>Informasi Sesi Aktif</Text>
           {activeSession ? (
             <View style={styles.sessionData}>
               <View style={styles.sessionRow}>
-                <Text style={styles.sessionKey}>Nama:</Text>
+                <Text style={styles.sessionKey}>Nama</Text>
                 <Text style={styles.sessionVal}>{activeSession.namaLengkap}</Text>
               </View>
               <View style={styles.sessionRow}>
-                <Text style={styles.sessionKey}>NIK:</Text>
-                <Text style={styles.sessionVal}>
+                <Text style={styles.sessionKey}>NIK</Text>
+                <Text style={[styles.sessionVal, Typography.tabularNums]}>
                   {activeSession.nik.slice(0, 4)}••••••••{activeSession.nik.slice(-4)}
                 </Text>
               </View>
               <View style={styles.sessionRow}>
-                <Text style={styles.sessionKey}>Penyimpanan:</Text>
+                <Text style={styles.sessionKey}>Penyimpanan</Text>
                 <Text style={styles.sessionVal}>
-                  {isWeb ? "localStorage (Browser)" : "Keystore / Keychain"}
+                  {isWeb ? "Penyimpanan Browser" : "Enkripsi Perangkat"}
                 </Text>
               </View>
               <View style={styles.sessionRow}>
-                <Text style={styles.sessionKey}>Waktu Login:</Text>
+                <Text style={styles.sessionKey}>Waktu Masuk</Text>
                 <Text style={styles.sessionVal}>
                   {new Date(activeSession.waktuLogin).toLocaleString("id-ID")}
                 </Text>
               </View>
               <View style={styles.sessionRow}>
-                <Text style={styles.sessionKey}>Peran:</Text>
-                <Text style={[styles.sessionVal, { color: Colors.primary, fontWeight: "700" }]}>
+                <Text style={styles.sessionKey}>Peran</Text>
+                <Text style={[styles.sessionVal, { color: colors.primary, fontWeight: "700" }]}>
                   {activeSession.role.toUpperCase()}
                 </Text>
               </View>
@@ -100,84 +147,139 @@ export function VaultProfileScreen({
                 ]}
                 onPress={onLogout}
                 accessibilityRole="button"
-                accessibilityLabel="Keluar dan hapus sesi tersimpan"
+                accessibilityLabel="Keluar dari akun warga"
               >
                 <Text style={styles.dangerBtnText}>Keluar dari Akun</Text>
               </Pressable>
             </View>
           ) : (
             <Text style={styles.sessionEmptyText}>
-              {isWeb
-                ? "Belum ada sesi aktif. Masuk untuk memulai sesi demo."
-                : "Belum ada sesi tersimpan. Masuk untuk menyimpan sesi autentikasi dengan aman."}
+              Belum ada sesi aktif. Masuk terlebih dahulu untuk mengelola laporan Anda.
             </Text>
           )}
         </View>
       </View>
 
-      {/* ── 2. RUNTIME PERMISSIONS (JUST-IN-TIME) ─────────────────────── */}
+      {/* ── 2. TAMPILAN / TEMA ────────────────────────────────────────── */}
       <View style={styles.cardSection}>
         <View style={styles.sectionBadge}>
-          <Text style={styles.sectionBadgeText}>2. RUNTIME PERMISSIONS (JIT)</Text>
+          <Text style={styles.sectionBadgeText}>TAMPILAN</Text>
         </View>
-        <Text style={styles.sectionTitle}>Izin Sesuai Kebutuhan</Text>
+        <Text style={styles.sectionTitle}>Tema Aplikasi</Text>
         <Text style={styles.sectionSubtitle}>
-          Prinsip privasi minim: Izin hanya diminta saat fitur diakses. Jika ditolak permanen, aplikasi mengarahkan ke pengaturan perangkat.
+          Pilih mode gelap untuk kenyamanan mata saat melapor pada malam hari.
+        </Text>
+
+        <View style={styles.themeRow} accessibilityRole="radiogroup">
+          {themeOptions.map((opt) => {
+            const selected = preference === opt.key;
+            return (
+              <Pressable
+                key={opt.key}
+                style={({ pressed }) => [
+                  styles.themeBtn,
+                  selected && styles.themeBtnSelected,
+                  pressed && styles.actionPressed,
+                ]}
+                onPress={() => setPreference(opt.key)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected }}
+                accessibilityLabel={`Tema ${opt.label}`}
+              >
+                {opt.icon}
+                <Text style={[styles.themeBtnText, selected && styles.themeBtnTextSelected]}>
+                  {opt.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* ── 3. IZIN APLIKASI ──────────────────────────────────────────── */}
+      <View style={styles.cardSection}>
+        <View style={styles.sectionBadge}>
+          <Text style={styles.sectionBadgeText}>IZIN APLIKASI</Text>
+        </View>
+        <Text style={styles.sectionTitle}>Privasi &amp; Akses Perangkat</Text>
+        <Text style={styles.sectionSubtitle}>
+          Izin hanya diminta saat Anda menggunakan fitur terkait. Anda dapat mengatur ulang kapan saja.
         </Text>
 
         <View style={styles.permissionsList}>
           {/* Kamera */}
           <View style={styles.permItem}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, paddingRight: Spacing.sm }}>
               <Text style={styles.permName}>Kamera</Text>
-              <Text style={styles.permStatus}>Status: {permissionStatuses.camera}</Text>
+              <Text style={styles.permStatus}>
+                {PERMISSION_LABELS[permissionStatuses.camera]}
+              </Text>
             </View>
-            <View style={{ flexDirection: "row", gap: 6 }}>
+            <View style={{ flexDirection: "row", gap: Spacing.xs + 2 }}>
               <Pressable
-                style={styles.permActionBtn}
+                style={({ pressed }) => [styles.permActionBtn, pressed && styles.actionPressed]}
                 onPress={() => onRequestPermission("camera")}
+                accessibilityRole="button"
+                accessibilityLabel="Periksa atau minta izin kamera"
               >
                 <Text style={styles.permActionText}>Cek Izin</Text>
               </Pressable>
               <Pressable
-                style={[styles.permActionBtn, { backgroundColor: Colors.primary }]}
+                style={({ pressed }) => [
+                  styles.permActionBtnPrimary,
+                  pressed && styles.actionPressed,
+                ]}
                 onPress={onOpenCamera}
+                accessibilityRole="button"
+                accessibilityLabel="Buka kamera laporan"
               >
-                <Text style={[styles.permActionText, { color: Colors.textInverse }]}>
-                  Buka Kamera
-                </Text>
+                <Text style={styles.permActionTextPrimary}>Buka</Text>
               </Pressable>
             </View>
           </View>
 
           {/* Lokasi */}
           <View style={styles.permItem}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, paddingRight: Spacing.sm }}>
               <Text style={styles.permName}>Lokasi GPS</Text>
-              <Text style={styles.permStatus}>Status: {permissionStatuses.location}</Text>
+              <Text style={styles.permStatus}>
+                {PERMISSION_LABELS[permissionStatuses.location]}
+              </Text>
             </View>
             <Pressable
-              style={[styles.permActionBtn, { backgroundColor: Colors.primary }]}
+              style={({ pressed }) => [
+                styles.permActionBtnPrimary,
+                pressed && styles.actionPressed,
+              ]}
               onPress={() => onRequestPermission("location")}
+              accessibilityRole="button"
+              accessibilityLabel="Minta izin lokasi GPS"
             >
-              <Text style={[styles.permActionText, { color: Colors.textInverse }]}>
-                Minta Izin
+              <Text style={styles.permActionTextPrimary}>
+                {permissionStatuses.location === "granted" ? "Aktif" : "Aktifkan"}
               </Text>
             </Pressable>
           </View>
 
           {/* Storage */}
           <View style={styles.permItem}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.permName}>Galeri / Storage</Text>
-              <Text style={styles.permStatus}>Status: {permissionStatuses.storage}</Text>
+            <View style={{ flex: 1, paddingRight: Spacing.sm }}>
+              <Text style={styles.permName}>Galeri &amp; Media</Text>
+              <Text style={styles.permStatus}>
+                {PERMISSION_LABELS[permissionStatuses.storage]}
+              </Text>
             </View>
             <Pressable
-              style={[styles.permActionBtn, { backgroundColor: Colors.primary }]}
+              style={({ pressed }) => [
+                styles.permActionBtnPrimary,
+                pressed && styles.actionPressed,
+              ]}
               onPress={() => onRequestPermission("storage")}
+              accessibilityRole="button"
+              accessibilityLabel="Minta izin galeri dan media"
             >
-              <Text style={[styles.permActionText, { color: Colors.textInverse }]}>
-                Minta Izin
+              <Text style={styles.permActionTextPrimary}>
+                {permissionStatuses.storage === "granted" ? "Aktif" : "Aktifkan"}
               </Text>
             </Pressable>
           </View>
@@ -190,220 +292,227 @@ export function VaultProfileScreen({
           ]}
           onPress={onOpenDeviceSettings}
           accessibilityRole="button"
+          accessibilityLabel="Buka pengaturan aplikasi di perangkat"
         >
-          <Settings color={Colors.textSecondary} size={18} />
-          <Text style={styles.settingsRedirectText}>Buka Pengaturan Perangkat (App Settings)</Text>
+          <Settings color={colors.textSecondary} size={18} />
+          <Text style={styles.settingsRedirectText}>Buka Pengaturan Perangkat</Text>
         </Pressable>
       </View>
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.bgMain,
-  },
-  content: {
-    width: "100%",
-    maxWidth: 880,
-    alignSelf: "center",
-    padding: Spacing.base,
-    gap: Spacing.base,
-    paddingBottom: Spacing.xxl + 24,
-  },
-  cardSection: {
-    backgroundColor: Colors.bgSurface,
-    borderRadius: Radius.lg,
-    padding: Spacing.base,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    ...Shadow.card,
-  },
-  sectionBadge: {
-    backgroundColor: Colors.mintLight,
-    alignSelf: "flex-start",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Radius.sm,
-    marginBottom: 6,
-  },
-  sectionBadgeText: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: Colors.primary,
-    letterSpacing: 0.6,
-  },
-  sectionTitle: {
-    ...Typography.h2,
-    fontSize: 16,
-  },
-  sectionSubtitle: {
-    ...Typography.caption,
-    marginTop: 2,
-    marginBottom: Spacing.md,
-    lineHeight: 16,
-  },
-  storageError: {
-    color: Colors.criticalText,
-    backgroundColor: Colors.criticalSurface,
-    borderRadius: Radius.sm,
-    padding: Spacing.sm,
-    fontSize: 12,
-    fontWeight: "600",
-    marginBottom: Spacing.md,
-  },
-  formBox: {
-    gap: Spacing.xs,
-  },
-  inputLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: Colors.textSecondary,
-    marginTop: 6,
-    marginBottom: 4,
-  },
-  textInput: {
-    backgroundColor: Colors.bgSubtle,
-    borderWidth: 1,
-    borderColor: Colors.borderDefault,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 10,
-    minHeight: Size.inputHeight,
-    fontSize: 16,
-    color: Colors.textPrimary,
-  },
-  formHint: {
-    fontSize: 12,
-    lineHeight: 18,
-    color: Colors.textSecondary,
-  },
-  primaryBtn: {
-    width: "100%",
-    height: Size.buttonHeight,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  primaryBtnText: {
-    color: Colors.textInverse,
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  logoutBtn: {
-    minHeight: Size.buttonHeight,
-    marginTop: Spacing.md,
-    backgroundColor: Colors.criticalSurface,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    borderColor: Colors.criticalBorder,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: Spacing.md,
-  },
-  dangerBtnText: {
-    color: Colors.criticalText,
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  sessionStatusBox: {
-    marginTop: Spacing.md,
-    padding: Spacing.md,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.bgSubtle,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-  },
-  sessionBoxTitle: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: Colors.textPrimary,
-    marginBottom: 6,
-  },
-  sessionData: {
-    gap: 4,
-  },
-  sessionRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  sessionKey: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-  },
-  sessionVal: {
-    flexShrink: 1,
-    fontSize: 12,
-    fontWeight: "600",
-    color: Colors.textPrimary,
-    textAlign: "right",
-  },
-  sessionEmptyText: {
-    fontSize: 14,
-    color: Colors.textMuted,
-    lineHeight: 20,
-  },
-  permissionsList: {
-    gap: Spacing.sm,
-  },
-  permItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: Spacing.md,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.bgSubtle,
-    borderWidth: 1,
-    borderColor: Colors.borderDefault,
-  },
-  permName: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: Colors.textPrimary,
-  },
-  permStatus: {
-    fontSize: 11,
-    color: Colors.textMuted,
-    marginTop: 2,
-    textTransform: "capitalize",
-  },
-  permActionBtn: {
-    paddingHorizontal: 10,
-    minHeight: 48,
-    paddingVertical: 10,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.mintLight,
-    borderWidth: 1,
-    borderColor: Colors.sageSoft,
-    justifyContent: "center",
-  },
-  permActionText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: Colors.primary,
-  },
-  settingsRedirectBtn: {
-    marginTop: Spacing.md,
-    height: Size.buttonHeight,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.bgSubtle,
-    borderWidth: 1,
-    borderColor: Colors.borderDefault,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-  },
-  settingsRedirectText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: Colors.textSecondary,
-    flexShrink: 1,
-  },
-  actionPressed: {
-    opacity: 0.8,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.bgMain,
+    },
+    content: {
+      width: "100%",
+      maxWidth: 880,
+      alignSelf: "center",
+      padding: Spacing.base,
+      gap: Spacing.base,
+      paddingBottom: Spacing.xxl + 24,
+    },
+    cardSection: {
+      backgroundColor: colors.bgSurface,
+      borderRadius: Radius.lg,
+      padding: Spacing.base,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      ...Shadow.card,
+    },
+    sectionBadge: {
+      backgroundColor: colors.mintLight,
+      alignSelf: "flex-start",
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: Radius.sm,
+      marginBottom: 8,
+    },
+    sectionBadgeText: {
+      fontSize: 12,
+      fontWeight: "800",
+      color: colors.primary,
+      letterSpacing: 0.5,
+    },
+    sectionTitle: {
+      ...Typography.h2,
+      fontSize: 17,
+      color: colors.textPrimary,
+    },
+    sectionSubtitle: {
+      ...Typography.caption,
+      fontSize: 13,
+      color: colors.textSecondary,
+      marginTop: 4,
+      marginBottom: Spacing.md,
+      lineHeight: 19,
+    },
+    storageError: {
+      color: colors.criticalText,
+      backgroundColor: colors.criticalSurface,
+      borderRadius: Radius.sm,
+      padding: Spacing.sm,
+      fontSize: 13,
+      fontWeight: "600",
+      marginBottom: Spacing.md,
+    },
+    logoutBtn: {
+      minHeight: Size.buttonHeight,
+      marginTop: Spacing.md,
+      backgroundColor: colors.criticalSurface,
+      borderRadius: Radius.sm,
+      borderWidth: 1,
+      borderColor: colors.criticalBorder,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: Spacing.md,
+    },
+    dangerBtnText: {
+      color: colors.criticalText,
+      fontSize: 14,
+      fontWeight: "700",
+    },
+    sessionStatusBox: {
+      padding: Spacing.md,
+      borderRadius: Radius.md,
+      backgroundColor: colors.bgSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    sessionBoxTitle: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: colors.textPrimary,
+      marginBottom: 8,
+    },
+    sessionData: {
+      gap: 6,
+    },
+    sessionRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      gap: Spacing.sm,
+    },
+    sessionKey: {
+      fontSize: 13,
+      color: colors.textSecondary,
+    },
+    sessionVal: {
+      flexShrink: 1,
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.textPrimary,
+      textAlign: "right",
+    },
+    sessionEmptyText: {
+      fontSize: 14,
+      color: colors.textMuted,
+      lineHeight: 20,
+    },
+    themeRow: {
+      flexDirection: "row",
+      gap: Spacing.sm,
+    },
+    themeBtn: {
+      flex: 1,
+      minHeight: Size.touchTarget,
+      borderRadius: Radius.md,
+      backgroundColor: colors.bgSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderDefault,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      paddingHorizontal: Spacing.sm,
+    },
+    themeBtnSelected: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    themeBtnText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.textSecondary,
+    },
+    themeBtnTextSelected: {
+      color: colors.textInverse,
+    },
+    permissionsList: {
+      gap: Spacing.sm,
+    },
+    permItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      padding: Spacing.md,
+      borderRadius: Radius.md,
+      backgroundColor: colors.bgSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderDefault,
+    },
+    permName: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: colors.textPrimary,
+    },
+    permStatus: {
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 2,
+    },
+    permActionBtn: {
+      paddingHorizontal: 12,
+      minHeight: Size.touchTarget,
+      borderRadius: Radius.sm,
+      backgroundColor: colors.mintLight,
+      borderWidth: 1,
+      borderColor: colors.sageSoft,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    permActionBtnPrimary: {
+      paddingHorizontal: 14,
+      minHeight: Size.touchTarget,
+      borderRadius: Radius.sm,
+      backgroundColor: colors.primary,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    permActionText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    permActionTextPrimary: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.textInverse,
+    },
+    settingsRedirectBtn: {
+      marginTop: Spacing.md,
+      minHeight: Size.buttonHeight,
+      borderRadius: Radius.sm,
+      backgroundColor: colors.bgSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderDefault,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: Spacing.sm,
+      paddingHorizontal: Spacing.md,
+    },
+    settingsRedirectText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.textSecondary,
+      flexShrink: 1,
+    },
+    actionPressed: {
+      opacity: 0.8,
+    },
+  });

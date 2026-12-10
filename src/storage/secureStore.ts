@@ -36,9 +36,12 @@ export const DEMO_ACCOUNT = {
   role: "warga" as const,
 };
 
+export const MIN_PASSWORD_LENGTH = 6;
+
 /**
  * Menghasilkan hash deterministik sederhana dengan salt NIK agar kata sandi
- * tidak disimpan dalam bentuk teks polos di SecureStore.
+ * tidak disimpan dalam bentuk teks polos di perangkat lokal (demo/offline).
+ * Catatan produksi: verifikasi dan hashing (Argon2/bcrypt) harus dipindah ke backend.
  */
 function hashPassword(nik: string, password: string): string {
   const input = `civic_pulse_v1:${nik}:${password}`;
@@ -54,10 +57,6 @@ function hashPassword(nik: string, password: string): string {
   return `v1$${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
 }
 
-/**
- * Menyimpan data sensitif ke penyimpanan aman perangkat (Keystore di Android / Keychain di iOS).
- * Otomatis mengonversi objek menjadi string JSON.
- */
 export async function saveSecure(
   key: SecureKeyType,
   value: string | object,
@@ -72,10 +71,6 @@ export async function saveSecure(
   }
 }
 
-/**
- * Membaca data sensitif dari penyimpanan aman.
- * Jika `parseJson` true, otomatis mengurai kembali string JSON menjadi objek.
- */
 export async function getSecure<T = string>(
   key: SecureKeyType,
   parseJson: boolean = false,
@@ -101,9 +96,6 @@ export async function getSecure<T = string>(
   }
 }
 
-/**
- * Menghapus data sensitif dari penyimpanan aman berdasarkan kunci.
- */
 export async function deleteSecure(key: SecureKeyType): Promise<boolean> {
   try {
     await SecureStore.deleteItemAsync(key);
@@ -114,9 +106,6 @@ export async function deleteSecure(key: SecureKeyType): Promise<boolean> {
   }
 }
 
-/**
- * Memuat daftar kredensial terdaftar dan memastikan akun demo bawaan tersedia.
- */
 async function getOrSeedCredentials(): Promise<StoredCivicCredential[]> {
   const existing = await getSecure<StoredCivicCredential[]>(
     SECURE_KEYS.USER_CREDENTIALS,
@@ -138,9 +127,6 @@ async function getOrSeedCredentials(): Promise<StoredCivicCredential[]> {
   return [demoCred];
 }
 
-/**
- * Mendaftarkan akun warga baru dan menyimpannya ke SecureStore.
- */
 export async function registerUser(params: {
   namaLengkap: string;
   nik: string;
@@ -164,10 +150,10 @@ export async function registerUser(params: {
     };
   }
 
-  if (!params.kataSandi || params.kataSandi.length < 4) {
+  if (!params.kataSandi || params.kataSandi.length < MIN_PASSWORD_LENGTH) {
     return {
       success: false,
-      message: "Kata sandi minimal 4 karakter.",
+      message: `Kata sandi minimal ${MIN_PASSWORD_LENGTH} karakter.`,
     };
   }
 
@@ -203,7 +189,7 @@ export async function registerUser(params: {
   if (!saved) {
     return {
       success: false,
-      message: "Gagal menyimpan akun baru ke penyimpanan aman.",
+      message: "Gagal menyimpan akun baru ke perangkat.",
     };
   }
 
@@ -213,10 +199,6 @@ export async function registerUser(params: {
   };
 }
 
-/**
- * Memverifikasi NIK dan kata sandi terhadap kredensial yang tersimpan di SecureStore.
- * Jika `rememberMe` true, sesi disimpan ke SecureStore untuk auto-login berikutnya.
- */
 export async function loginUser(
   nik: string,
   kataSandi: string,
@@ -230,10 +212,10 @@ export async function loginUser(
     };
   }
 
-  if (!kataSandi || kataSandi.length < 4) {
+  if (!kataSandi || kataSandi.length < MIN_PASSWORD_LENGTH) {
     return {
       success: false,
-      message: "Kata sandi minimal 4 karakter.",
+      message: `Kata sandi minimal ${MIN_PASSWORD_LENGTH} karakter.`,
     };
   }
 
@@ -271,12 +253,11 @@ export async function loginUser(
 
     return {
       success: true,
-      message: "Login berhasil. Sesi tersimpan aman di SecureStore.",
+      message: "Login berhasil. Sesi Anda tersimpan aman di perangkat.",
       session: sessionData,
     };
   }
 
-  // Jika "Ingat Saya" tidak aktif, bersihkan sesi persisten sebelumnya
   await deleteSecure(SECURE_KEYS.AUTH_TOKEN);
   await deleteSecure(SECURE_KEYS.USER_NIK);
   await deleteSecure(SECURE_KEYS.USER_SESSION);
@@ -288,10 +269,6 @@ export async function loginUser(
   };
 }
 
-/**
- * Menghapus token dan sesi aktif saat warga keluar dari aplikasi.
- * Kredensial terdaftar (USER_CREDENTIALS) tetap dipertahankan.
- */
 export async function logoutUser(): Promise<boolean> {
   const deletedToken = await deleteSecure(SECURE_KEYS.AUTH_TOKEN);
   const deletedNik = await deleteSecure(SECURE_KEYS.USER_NIK);
@@ -300,9 +277,6 @@ export async function logoutUser(): Promise<boolean> {
   return deletedToken && deletedNik && deletedSession;
 }
 
-/**
- * Mengambil sesi aktif dari SecureStore jika pengguna sebelumnya sudah login.
- */
 export async function getActiveSession(): Promise<CivicUserSession | null> {
   return await getSecure<CivicUserSession>(SECURE_KEYS.USER_SESSION, true);
 }

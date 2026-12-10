@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -22,10 +22,19 @@ import {
 import {
   CivicUserSession,
   DEMO_ACCOUNT,
+  MIN_PASSWORD_LENGTH,
   loginUser,
   registerUser,
 } from "../storage/secureStore";
-import { Colors, Radius, Shadow, Size, Spacing, Typography } from "../design/tokens";
+import {
+  Radius,
+  Shadow,
+  Size,
+  Spacing,
+  ThemeColors,
+  Typography,
+} from "../design/tokens";
+import { useTheme } from "../design/ThemeContext";
 
 interface LoginScreenProps {
   onLoginSuccess: (session: CivicUserSession) => void;
@@ -35,6 +44,8 @@ interface LoginScreenProps {
 type AuthMode = "login" | "register";
 
 export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const isWeb = Platform.OS === "web";
 
   const [mode, setMode] = useState<AuthMode>("login");
@@ -123,7 +134,7 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
           {/* ── Brand Header ──────────────────────────────────────────── */}
           <View style={styles.brandHeader}>
             <View style={styles.logoBadge}>
-              <ShieldCheck color={Colors.primary} size={28} />
+              <ShieldCheck color={colors.primary} size={28} />
             </View>
             <Text style={styles.appTitle}>Civic Pulse</Text>
             <Text style={styles.appSubtitle}>
@@ -134,12 +145,13 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
           {/* ── Auth Card ─────────────────────────────────────────────── */}
           <View style={styles.card}>
             {/* Mode Switcher */}
-            <View style={styles.tabRow}>
+            <View style={styles.tabRow} accessibilityRole="tablist">
               <Pressable
                 style={[styles.tabBtn, mode === "login" && styles.tabBtnActive]}
                 onPress={() => switchMode("login")}
-                accessibilityRole="button"
+                accessibilityRole="tab"
                 accessibilityState={{ selected: mode === "login" }}
+                accessibilityLabel="Mode Masuk"
               >
                 <Text
                   style={[
@@ -153,8 +165,9 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
               <Pressable
                 style={[styles.tabBtn, mode === "register" && styles.tabBtnActive]}
                 onPress={() => switchMode("register")}
-                accessibilityRole="button"
+                accessibilityRole="tab"
                 accessibilityState={{ selected: mode === "register" }}
+                accessibilityLabel="Mode Daftar Akun"
               >
                 <Text
                   style={[
@@ -173,7 +186,7 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
             <Text style={styles.cardSubtitle}>
               {mode === "login"
                 ? "Gunakan NIK dan kata sandi yang terdaftar di perangkat Anda."
-                : "Kredensial akan disimpan aman di perangkat menggunakan Expo SecureStore."}
+                : "Data akun Anda disimpan aman di perangkat ini untuk mempermudah pelaporan."}
             </Text>
 
             {initialDataError ? (
@@ -211,7 +224,7 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
                   value={namaLengkap}
                   onChangeText={setNamaLengkap}
                   placeholder="Contoh: Siti Rahmawati"
-                  placeholderTextColor={Colors.textMuted}
+                  placeholderTextColor={colors.textMuted}
                   autoCapitalize="words"
                   accessibilityLabel="Nama lengkap"
                 />
@@ -227,8 +240,8 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
                 keyboardType="numeric"
                 maxLength={16}
                 placeholder="Masukkan 16 digit NIK"
-                placeholderTextColor={Colors.textMuted}
-                accessibilityLabel="Nomor Induk Kependudukan"
+                placeholderTextColor={colors.textMuted}
+                accessibilityLabel="Nomor Induk Kependudukan 16 digit"
               />
             </View>
 
@@ -240,8 +253,8 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
                   value={kataSandi}
                   onChangeText={setKataSandi}
                   secureTextEntry={!showPassword}
-                  placeholder="Minimal 4 karakter"
-                  placeholderTextColor={Colors.textMuted}
+                  placeholder={`Minimal ${MIN_PASSWORD_LENGTH} karakter`}
+                  placeholderTextColor={colors.textMuted}
                   accessibilityLabel="Kata sandi"
                 />
                 <Pressable
@@ -253,9 +266,9 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
                   }
                 >
                   {showPassword ? (
-                    <EyeOff color={Colors.textSecondary} size={18} />
+                    <EyeOff color={colors.textSecondary} size={18} />
                   ) : (
-                    <Eye color={Colors.textSecondary} size={18} />
+                    <Eye color={colors.textSecondary} size={18} />
                   )}
                 </Pressable>
               </View>
@@ -270,7 +283,7 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
                   onChangeText={setKonfirmasiKataSandi}
                   secureTextEntry={!showPassword}
                   placeholder="Ulangi kata sandi"
-                  placeholderTextColor={Colors.textMuted}
+                  placeholderTextColor={colors.textMuted}
                   accessibilityLabel="Konfirmasi kata sandi"
                 />
               </View>
@@ -280,15 +293,15 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
                 onPress={() => setRememberMe((prev) => !prev)}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: rememberMe }}
+                accessibilityLabel="Ingat saya agar tetap masuk otomatis"
               >
                 {rememberMe ? (
-                  <CheckSquare color={Colors.primary} size={20} />
+                  <CheckSquare color={colors.primary} size={20} />
                 ) : (
-                  <Square color={Colors.textMuted} size={20} />
+                  <Square color={colors.textMuted} size={20} />
                 )}
                 <Text style={styles.rememberText}>
-                  Ingat Saya (auto-login via{" "}
-                  {isWeb ? "browser storage" : "SecureStore"})
+                  Tetap masuk di perangkat ini
                 </Text>
               </Pressable>
             )}
@@ -302,12 +315,15 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
               onPress={mode === "login" ? handleLogin : handleRegister}
               disabled={isSubmitting}
               accessibilityRole="button"
+              accessibilityLabel={
+                mode === "login" ? "Masuk ke Civic Pulse" : "Daftar akun warga baru"
+              }
             >
               {isSubmitting ? (
-                <ActivityIndicator color={Colors.textInverse} size="small" />
+                <ActivityIndicator color={colors.textInverse} size="small" />
               ) : (
                 <>
-                  <Lock color={Colors.textInverse} size={16} />
+                  <Lock color={colors.textInverse} size={16} />
                   <Text style={styles.primaryBtnText}>
                     {mode === "login" ? "Masuk ke Civic Pulse" : "Daftar Akun Baru"}
                   </Text>
@@ -323,8 +339,9 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
                 ]}
                 onPress={handleFillDemo}
                 accessibilityRole="button"
+                accessibilityLabel="Isi formulir dengan akun demo"
               >
-                <Sparkles color={Colors.primary} size={15} />
+                <Sparkles color={colors.primary} size={16} />
                 <Text style={styles.demoBtnText}>
                   Isi Akun Demo ({DEMO_ACCOUNT.nik.slice(-4)} / {DEMO_ACCOUNT.kataSandi})
                 </Text>
@@ -336,13 +353,13 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
           <View style={styles.securityNote}>
             <Text style={styles.securityNoteTitle}>
               {isWeb
-                ? "Mode Web · Penyimpanan Lokal Browser"
-                : "Proteksi Expo SecureStore"}
+                ? "Mode Browser · Penyimpanan Lokal"
+                : "Privasi & Keamanan Perangkat"}
             </Text>
             <Text style={styles.securityNoteDesc}>
               {isWeb
-                ? "Di browser, kredensial & sesi disimpan di localStorage agar tetap aktif saat refresh. Pada perangkat Android/iOS, data dienkripsi di Keystore/Keychain."
-                : "Token autentikasi, NIK, dan kredensial terenkripsi di Android Keystore / iOS Keychain."}
+                ? "Di browser, sesi disimpan secara lokal agar tidak hilang saat halaman dimuat ulang. Di aplikasi Android/iOS, data dilindungi enkripsi perangkat."
+                : "Sesi login dan identitas Anda dilindungi enkripsi bawaan Android Keystore / iOS Keychain."}
             </Text>
           </View>
         </View>
@@ -351,223 +368,225 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: Colors.bgMain,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: "center",
-    padding: Spacing.base,
-  },
-  container: {
-    width: "100%",
-    maxWidth: 440,
-    alignSelf: "center",
-  },
-  brandHeader: {
-    alignItems: "center",
-    marginBottom: Spacing.lg,
-  },
-  logoBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: Radius.lg,
-    backgroundColor: Colors.mintLight,
-    borderWidth: 1,
-    borderColor: Colors.sageSoft,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: Spacing.sm,
-  },
-  appTitle: {
-    ...Typography.h1,
-    fontSize: 24,
-    color: Colors.primary,
-  },
-  appSubtitle: {
-    ...Typography.caption,
-    marginTop: 4,
-    textAlign: "center",
-  },
-  card: {
-    backgroundColor: Colors.bgSurface,
-    borderRadius: Radius.lg,
-    padding: Spacing.lg,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-    ...Shadow.card,
-  },
-  tabRow: {
-    flexDirection: "row",
-    backgroundColor: Colors.bgSubtle,
-    borderRadius: Radius.md,
-    padding: 4,
-    marginBottom: Spacing.base,
-  },
-  tabBtn: {
-    flex: 1,
-    minHeight: 40,
-    borderRadius: Radius.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tabBtnActive: {
-    backgroundColor: Colors.bgSurface,
-    ...Shadow.card,
-  },
-  tabText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: Colors.textSecondary,
-  },
-  tabTextActive: {
-    color: Colors.primary,
-    fontWeight: "700",
-  },
-  cardTitle: {
-    ...Typography.h2,
-    fontSize: 18,
-  },
-  cardSubtitle: {
-    ...Typography.caption,
-    marginTop: 4,
-    marginBottom: Spacing.md,
-    lineHeight: 18,
-  },
-  errorBanner: {
-    backgroundColor: Colors.criticalSurface,
-    borderWidth: 1,
-    borderColor: Colors.criticalBorder,
-    borderRadius: Radius.sm,
-    padding: Spacing.sm + 2,
-    marginBottom: Spacing.md,
-  },
-  errorBannerText: {
-    color: Colors.criticalText,
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  successBanner: {
-    backgroundColor: Colors.mintLight,
-    borderWidth: 1,
-    borderColor: Colors.sageSoft,
-    borderRadius: Radius.sm,
-    padding: Spacing.sm + 2,
-    marginBottom: Spacing.md,
-  },
-  successBannerText: {
-    color: Colors.primary,
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  fieldGroup: {
-    marginBottom: Spacing.md,
-  },
-  inputLabel: {
-    ...Typography.captionMedium,
-    color: Colors.textPrimary,
-    marginBottom: 6,
-  },
-  textInput: {
-    minHeight: Size.touchTarget,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    borderColor: Colors.borderDefault,
-    backgroundColor: Colors.bgSubtle,
-    paddingHorizontal: Spacing.md,
-    fontSize: 14,
-    color: Colors.textPrimary,
-  },
-  passwordWrap: {
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: Size.touchTarget,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    borderColor: Colors.borderDefault,
-    backgroundColor: Colors.bgSubtle,
-  },
-  passwordInput: {
-    flex: 1,
-    minHeight: Size.touchTarget,
-    paddingHorizontal: Spacing.md,
-    fontSize: 14,
-    color: Colors.textPrimary,
-  },
-  eyeBtn: {
-    minWidth: Size.touchTarget,
-    minHeight: Size.touchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rememberRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    minHeight: 40,
-    marginBottom: Spacing.md,
-  },
-  rememberText: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    flex: 1,
-  },
-  primaryBtn: {
-    minHeight: Size.touchTarget,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.primary,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.sm,
-    marginTop: 4,
-  },
-  primaryBtnDisabled: {
-    opacity: 0.7,
-  },
-  primaryBtnText: {
-    color: Colors.textInverse,
-    fontSize: 15,
-    fontWeight: "700",
-  },
-  demoBtn: {
-    minHeight: 44,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.mintLight,
-    borderWidth: 1,
-    borderColor: Colors.sageSoft,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    marginTop: Spacing.sm,
-  },
-  demoBtnText: {
-    color: Colors.primary,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  pressed: {
-    opacity: 0.82,
-  },
-  securityNote: {
-    marginTop: Spacing.md,
-    padding: Spacing.md,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.bgSurface,
-    borderWidth: 1,
-    borderColor: Colors.borderSubtle,
-  },
-  securityNoteTitle: {
-    ...Typography.captionMedium,
-    color: Colors.primary,
-    marginBottom: 2,
-  },
-  securityNoteDesc: {
-    ...Typography.caption,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.bgMain,
+    },
+    scrollContent: {
+      flexGrow: 1,
+      justifyContent: "center",
+      padding: Spacing.base,
+    },
+    container: {
+      width: "100%",
+      maxWidth: 440,
+      alignSelf: "center",
+    },
+    brandHeader: {
+      alignItems: "center",
+      marginBottom: Spacing.lg,
+    },
+    logoBadge: {
+      width: 56,
+      height: 56,
+      borderRadius: Radius.lg,
+      backgroundColor: colors.mintLight,
+      borderWidth: 1,
+      borderColor: colors.sageSoft,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: Spacing.sm,
+    },
+    appTitle: {
+      ...Typography.h1,
+      color: colors.primary,
+    },
+    appSubtitle: {
+      ...Typography.caption,
+      color: colors.textSecondary,
+      marginTop: 4,
+      textAlign: "center",
+    },
+    card: {
+      backgroundColor: colors.bgSurface,
+      borderRadius: Radius.lg,
+      padding: Spacing.lg,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      ...Shadow.card,
+    },
+    tabRow: {
+      flexDirection: "row",
+      backgroundColor: colors.bgSubtle,
+      borderRadius: Radius.md,
+      padding: 4,
+      marginBottom: Spacing.base,
+    },
+    tabBtn: {
+      flex: 1,
+      minHeight: Size.touchTarget,
+      borderRadius: Radius.sm,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    tabBtnActive: {
+      backgroundColor: colors.bgSurface,
+      ...Shadow.card,
+    },
+    tabText: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: colors.textSecondary,
+    },
+    tabTextActive: {
+      color: colors.primary,
+      fontWeight: "700",
+    },
+    cardTitle: {
+      ...Typography.h2,
+      color: colors.textPrimary,
+    },
+    cardSubtitle: {
+      ...Typography.caption,
+      color: colors.textSecondary,
+      marginTop: 4,
+      marginBottom: Spacing.md,
+    },
+    errorBanner: {
+      backgroundColor: colors.criticalSurface,
+      borderWidth: 1,
+      borderColor: colors.criticalBorder,
+      borderRadius: Radius.sm,
+      padding: Spacing.md,
+      marginBottom: Spacing.md,
+    },
+    errorBannerText: {
+      color: colors.criticalText,
+      fontSize: 13,
+      fontWeight: "600",
+      lineHeight: 19,
+    },
+    successBanner: {
+      backgroundColor: colors.mintLight,
+      borderWidth: 1,
+      borderColor: colors.sageSoft,
+      borderRadius: Radius.sm,
+      padding: Spacing.md,
+      marginBottom: Spacing.md,
+    },
+    successBannerText: {
+      color: colors.primary,
+      fontSize: 13,
+      fontWeight: "600",
+      lineHeight: 19,
+    },
+    fieldGroup: {
+      marginBottom: Spacing.md,
+    },
+    inputLabel: {
+      ...Typography.captionMedium,
+      color: colors.textPrimary,
+      marginBottom: 6,
+    },
+    textInput: {
+      minHeight: Size.touchTarget,
+      borderRadius: Radius.sm,
+      borderWidth: 1,
+      borderColor: colors.borderDefault,
+      backgroundColor: colors.bgSubtle,
+      paddingHorizontal: Spacing.md,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
+    passwordWrap: {
+      flexDirection: "row",
+      alignItems: "center",
+      minHeight: Size.touchTarget,
+      borderRadius: Radius.sm,
+      borderWidth: 1,
+      borderColor: colors.borderDefault,
+      backgroundColor: colors.bgSubtle,
+    },
+    passwordInput: {
+      flex: 1,
+      minHeight: Size.touchTarget,
+      paddingHorizontal: Spacing.md,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
+    eyeBtn: {
+      minWidth: Size.touchTarget,
+      minHeight: Size.touchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    rememberRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: Spacing.sm,
+      minHeight: Size.touchTarget,
+      marginBottom: Spacing.sm,
+    },
+    rememberText: {
+      fontSize: 13,
+      color: colors.textSecondary,
+      flex: 1,
+    },
+    primaryBtn: {
+      minHeight: Size.touchTarget,
+      borderRadius: Radius.sm,
+      backgroundColor: colors.primary,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: Spacing.sm,
+      marginTop: 4,
+    },
+    primaryBtnDisabled: {
+      opacity: 0.7,
+    },
+    primaryBtnText: {
+      color: colors.textInverse,
+      fontSize: 15,
+      fontWeight: "700",
+    },
+    demoBtn: {
+      minHeight: Size.touchTarget,
+      borderRadius: Radius.sm,
+      backgroundColor: colors.mintLight,
+      borderWidth: 1,
+      borderColor: colors.sageSoft,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      marginTop: Spacing.sm,
+    },
+    demoBtnText: {
+      color: colors.primary,
+      fontSize: 13,
+      fontWeight: "700",
+    },
+    pressed: {
+      opacity: 0.82,
+    },
+    securityNote: {
+      marginTop: Spacing.md,
+      padding: Spacing.md,
+      borderRadius: Radius.md,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    securityNoteTitle: {
+      ...Typography.captionMedium,
+      color: colors.primary,
+      marginBottom: 2,
+    },
+    securityNoteDesc: {
+      ...Typography.caption,
+      color: colors.textSecondary,
+    },
+  });

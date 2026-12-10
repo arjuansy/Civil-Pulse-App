@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Alert,
+  BackHandler,
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -33,8 +35,15 @@ import {
   logoutUser,
 } from "./src/storage/secureStore";
 
-// Design Tokens
-import { Colors, Radius, Shadow, Size, Spacing, Typography } from "./src/design/tokens";
+// Design Tokens & Theme
+import {
+  Radius,
+  Size,
+  Spacing,
+  ThemeColors,
+  Typography,
+} from "./src/design/tokens";
+import { ThemeProvider, useTheme } from "./src/design/ThemeContext";
 
 // Components & Modals
 import { CivicCameraModal } from "./src/components/CivicCameraModal";
@@ -63,21 +72,29 @@ const INITIAL_REGION = {
   longitudeDelta: 0.012,
 };
 
-const CATEGORY_COLORS: Record<ReportCategory, string> = {
-  Jalan: Colors.catJalan,
-  Banjir: Colors.catBanjir,
-  Fasilitas: Colors.catFasilitas,
-};
-
 export default function App() {
   return (
     <SafeAreaProvider>
-      <CivicPulseApp />
+      <ThemeProvider>
+        <CivicPulseApp />
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }
 
 function CivicPulseApp() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
+  const categoryColors = useMemo<Record<ReportCategory, string>>(
+    () => ({
+      Jalan: colors.catJalan,
+      Banjir: colors.catBanjir,
+      Fasilitas: colors.catFasilitas,
+    }),
+    [colors.catBanjir, colors.catFasilitas, colors.catJalan],
+  );
+
   const mapRef = useRef<any>(null);
   const reportSocketRef = useRef<WebSocket | null>(null);
   const [isOnline, setIsOnline] = useState<boolean | null>(null);
@@ -94,7 +111,7 @@ function CivicPulseApp() {
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [lastCapturedPhotoUri, setLastCapturedPhotoUri] = useState<string | null>(null);
 
-  // ── LBS & Tracking (Milestone 1) ───────────────────────────────────────────
+  // ── LBS & Tracking ─────────────────────────────────────────────────────────
   const {
     location,
     isTracking,
@@ -104,27 +121,23 @@ function CivicPulseApp() {
     stopTracking,
   } = useLocationTracking();
 
-  const center = location?.coords ?? DEFAULT_CENTER;
+  // Anchor demo reports once so markers do not drift every time GPS updates
+  const demoAnchorRef = useRef<{ latitude: number; longitude: number } | null>(null);
+  if (!demoAnchorRef.current) {
+    demoAnchorRef.current = location?.coords
+      ? { latitude: location.coords.latitude, longitude: location.coords.longitude }
+      : DEFAULT_CENTER;
+  }
+
   const initialReports = useMemo(
-    () => createDemoReports(center),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [center.latitude, center.longitude],
+    () => createDemoReports(demoAnchorRef.current ?? DEFAULT_CENTER),
+    [],
   );
 
-  // Daftar laporan aktif (menggabungkan demo reports + laporan baru dari user)
-  const [allReports, setAllReports] = useState<CivicReport[]>([]);
-  const [isReportsLoading, setIsReportsLoading] = useState(true);
+  const [allReports, setAllReports] = useState<CivicReport[]>(initialReports);
+  const [isReportsLoading, setIsReportsLoading] = useState(false);
   const [initialDataError, setInitialDataError] = useState<string | null>(null);
   const [selectedReportId, setSelectedReportId] = useState("report-1");
-
-  useEffect(() => {
-    setAllReports((current) => {
-      const demoReportIds = new Set(initialReports.map((report) => report.id));
-      const userReports = current.filter((report) => !demoReportIds.has(report.id));
-      return [...userReports, ...initialReports];
-    });
-    setIsReportsLoading(false);
-  }, [initialReports]);
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
@@ -224,13 +237,14 @@ function CivicPulseApp() {
     };
   }, [isOnline]);
 
-  // ── SecureStore State (Milestone 2.1) ───────────────────────────────────────
+  // ── SecureStore State ──────────────────────────────────────────────────────
   const [activeSession, setActiveSession] = useState<CivicUserSession | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
 
-  // ── JIT Permissions (Milestone 2.3) ────────────────────────────────────────
+  // ── JIT Permissions ────────────────────────────────────────────────────────
   const {
     statuses: permissionStatuses,
+    checkStatus,
     requestJustInTime,
     openDeviceSettings,
   } = useJustInTimePermissions();
@@ -253,6 +267,39 @@ function CivicPulseApp() {
     loadInitialData();
   }, []);
 
+  // Sinkronkan status izin nyata saat tab Akun dibuka
+  useEffect(() => {
+    if (activeTab !== "vault") return;
+    void checkStatus("camera");
+    void checkStatus("location");
+    void checkStatus("storage");
+  }, [activeTab, checkStatus]);
+
+  // Android hardware Back button: kembali ke Beranda sebelum keluar aplikasi
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (isCameraActive) {
+        setIsCameraActive(false);
+        return true;
+      }
+      if (selectedDetailReport) {
+        setSelectedDetailReport(null);
+        return true;
+      }
+      if (isNewReportModalOpen) {
+        setIsNewReportModalOpen(false);
+        return true;
+      }
+      if (activeTab !== "beranda") {
+        setActiveTab("beranda");
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [activeTab, isCameraActive, isNewReportModalOpen, selectedDetailReport]);
+
   // Animasi kamera peta saat lokasi pengguna berubah dan sedang di tab peta
   useEffect(() => {
     if (!location || activeTab !== "peta") return;
@@ -268,10 +315,13 @@ function CivicPulseApp() {
   }, [location, activeTab]);
 
   // ── Helper Jarak Haversine ─────────────────────────────────────────────────
-  const getDistanceStr = useCallback((report: CivicReport): string => {
-    if (!location) return "Aktifkan lokasi";
-    return formatDistance(haversineDistanceMeters(location.coords, report));
-  }, [location]);
+  const getDistanceStr = useCallback(
+    (report: CivicReport): string => {
+      if (!location) return "Aktifkan lokasi";
+      return formatDistance(haversineDistanceMeters(location.coords, report));
+    },
+    [location],
+  );
 
   const focusReportOnMap = useCallback((report: CivicReport) => {
     setSelectedReportId(report.id);
@@ -295,21 +345,44 @@ function CivicPulseApp() {
   const selectReportDetail = useCallback((report: CivicReport) => {
     setSelectedDetailReport(report);
   }, []);
+  const handleClearPhoto = useCallback(() => setLastCapturedPhotoUri(null), []);
 
-  // ── Handlers SecureStore ───────────────────────────────────────────────────
-  const handleLogout = async () => {
+  const handleRefreshReports = useCallback(() => {
+    setIsReportsLoading(false);
+  }, []);
+
+  // ── Handlers Logout dengan Konfirmasi ──────────────────────────────────────
+  const executeLogout = async () => {
     const success = await logoutUser();
     if (!success) {
-      Alert.alert("Logout Gagal", "Sebagian kredensial tidak berhasil dihapus.");
+      Alert.alert("Logout Gagal", "Sebagian sesi tidak berhasil dihapus.");
       return;
     }
     setActiveSession(null);
     setActiveTab("beranda");
+  };
+
+  const handleLogout = () => {
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      if (window.confirm("Apakah Anda yakin ingin keluar dari akun Civic Pulse?")) {
+        void executeLogout();
+      }
+      return;
+    }
+
     Alert.alert(
-      "Logout",
-      Platform.OS === "web"
-        ? "Sesi browser telah dihapus."
-        : "Kredensial dan sesi berhasil dihapus dari SecureStore.",
+      "Keluar dari Akun",
+      "Apakah Anda yakin ingin keluar dan menghapus sesi tersimpan di perangkat ini?",
+      [
+        { text: "Batal", style: "cancel" },
+        {
+          text: "Keluar",
+          style: "destructive",
+          onPress: () => {
+            void executeLogout();
+          },
+        },
+      ],
     );
   };
 
@@ -317,7 +390,7 @@ function CivicPulseApp() {
   const handlePermissionRequest = async (type: CivicPermissionType) => {
     const granted = await requestJustInTime(type);
     if (granted) {
-      Alert.alert("Izin Diberikan", `Izin untuk ${type} berhasil diaktifkan.`);
+      Alert.alert("Izin Aktif", `Akses ${type} berhasil diaktifkan.`);
     }
   };
 
@@ -339,24 +412,24 @@ function CivicPulseApp() {
       }
     }
     setSelectedReportId(newReport.id);
+    setLastCapturedPhotoUri(null);
   };
 
+  // Tampilkan banner koneksi hanya ketika offline atau sedang menyambungkan ulang
+  const showConnectionBanner =
+    realtimeStatus === "offline" || realtimeStatus === "reconnecting";
   const connectionLabel =
     realtimeStatus === "offline"
-      ? "Offline · data lokal"
-      : realtimeStatus === "connected"
-      ? "Live"
-      : realtimeStatus === "connecting" || realtimeStatus === "reconnecting"
-      ? "Menyambungkan"
-      : "Mode demo lokal";
+      ? "Offline · menggunakan data lokal"
+      : "Menyambungkan kembali ke server...";
 
   if (isAuthLoading) {
     return (
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
-        <StatusBar style="dark" />
+        <StatusBar style={isDark ? "light" : "dark"} />
         <View style={styles.authLoadingWrap}>
-          <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={styles.authLoadingText}>Memeriksa sesi SecureStore...</Text>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.authLoadingText}>Memuat sesi akun Anda...</Text>
         </View>
       </SafeAreaView>
     );
@@ -365,7 +438,7 @@ function CivicPulseApp() {
   if (!activeSession) {
     return (
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
-        <StatusBar style="dark" />
+        <StatusBar style={isDark ? "light" : "dark"} />
         <LoginScreen
           onLoginSuccess={(session) => {
             setActiveSession(session);
@@ -379,7 +452,7 @@ function CivicPulseApp() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? "light" : "dark"} />
 
       {/* ── TOP APP BAR ──────────────────────────────────────────────────── */}
       <View style={styles.topAppBar}>
@@ -393,32 +466,52 @@ function CivicPulseApp() {
           </View>
         </View>
 
-        {/* Live Tracking GPS Pill */}
-        <View style={[styles.gpsPill, isTracking && styles.gpsPillActive]}>
+        {/* Interactive Live Tracking GPS Pill */}
+        <Pressable
+          style={({ pressed }) => [
+            styles.gpsPill,
+            isTracking && styles.gpsPillActive,
+            pressed && styles.pressed,
+          ]}
+          onPress={() => {
+            if (isTracking) {
+              setActiveTab("peta");
+            } else {
+              void startTracking();
+            }
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isTracking
+              ? `GPS aktif interval ${distanceInterval} meter. Ketuk untuk membuka peta.`
+              : "GPS nonaktif. Ketuk untuk mengaktifkan pelacakan GPS."
+          }
+        >
           <View style={[styles.gpsDot, isTracking && styles.gpsDotActive]} />
           <Text style={[styles.gpsText, isTracking && styles.gpsTextActive]}>
-            {isTracking ? `GPS ${distanceInterval}m` : "GPS Nonaktif"}
+            {isTracking ? `GPS ${distanceInterval}m` : "Aktifkan GPS"}
           </Text>
-        </View>
+        </Pressable>
       </View>
-      <View
-        style={[
-          styles.connectionBanner,
-          realtimeStatus === "connected" && styles.connectionBannerConnected,
-          realtimeStatus === "offline" && styles.connectionBannerOffline,
-        ]}
-        accessibilityRole="text"
-        accessibilityLabel={`Status koneksi: ${connectionLabel}`}
-      >
+
+      {showConnectionBanner ? (
         <View
           style={[
-            styles.connectionDot,
-            realtimeStatus === "connected" && styles.connectionDotConnected,
-            realtimeStatus === "offline" && styles.connectionDotOffline,
+            styles.connectionBanner,
+            realtimeStatus === "offline" && styles.connectionBannerOffline,
           ]}
-        />
-        <Text style={styles.connectionText}>{connectionLabel}</Text>
-      </View>
+          accessibilityRole="alert"
+          accessibilityLabel={`Status koneksi: ${connectionLabel}`}
+        >
+          <View
+            style={[
+              styles.connectionDot,
+              realtimeStatus === "offline" && styles.connectionDotOffline,
+            ]}
+          />
+          <Text style={styles.connectionText}>{connectionLabel}</Text>
+        </View>
+      ) : null}
 
       {/* ── MAIN CONTENT AREA (TAB VIEW SWITCHER) ────────────────────────── */}
       <View style={styles.screenArea}>
@@ -432,6 +525,7 @@ function CivicPulseApp() {
             onNavigateToAlerts={navigateToAlerts}
             onSelectReportDetail={selectReportDetail}
             getDistanceStr={getDistanceStr}
+            onRefresh={handleRefreshReports}
           />
         )}
 
@@ -442,7 +536,7 @@ function CivicPulseApp() {
             reports={allReports}
             selectedReportId={selectedReportId}
             onSelectReport={(id) => setSelectedReportId(id)}
-            categoryColors={CATEGORY_COLORS}
+            categoryColors={categoryColors}
             isTracking={isTracking}
             userLocation={location?.coords ?? null}
             distanceInterval={distanceInterval}
@@ -477,17 +571,16 @@ function CivicPulseApp() {
       />
 
       {/* ── MODALS ──────────────────────────────────────────────────────── */}
-      {/* 1. Modal Buat Laporan Baru */}
       <NewReportModal
         visible={isNewReportModalOpen}
         userCoords={location?.coords ?? null}
         onClose={() => setIsNewReportModalOpen(false)}
         onOpenLiveCamera={handleOpenCamera}
         capturedPhotoUri={lastCapturedPhotoUri}
+        onClearPhoto={handleClearPhoto}
         onReportCreated={handleNewReportCreated}
       />
 
-      {/* 2. Modal Rincian Laporan Komunitas */}
       <ReportDetailModal
         visible={selectedDetailReport !== null}
         report={selectedDetailReport}
@@ -501,7 +594,6 @@ function CivicPulseApp() {
         }}
       />
 
-      {/* 3. Modal Kamera Lapangan Terintegrasi */}
       <CivicCameraModal
         visible={isCameraActive}
         onClose={() => setIsCameraActive(false)}
@@ -511,126 +603,126 @@ function CivicPulseApp() {
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.bgSurface,
-  },
-  topAppBar: {
-    height: 60,
-    paddingHorizontal: Spacing.base,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: Colors.bgSurface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderSubtle,
-  },
-  connectionBanner: {
-    minHeight: 24,
-    paddingHorizontal: Spacing.base,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: Colors.bgSubtle,
-  },
-  connectionBannerConnected: {
-    backgroundColor: Colors.successSurface,
-  },
-  connectionBannerOffline: {
-    backgroundColor: Colors.warningSurface,
-  },
-  connectionDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.primary,
-  },
-  connectionDotConnected: {
-    backgroundColor: Colors.success,
-  },
-  connectionDotOffline: {
-    backgroundColor: Colors.warning,
-  },
-  connectionText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: Colors.textSecondary,
-  },
-  brandRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm + 2,
-  },
-  brandBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  brandBadgeText: {
-    color: Colors.textInverse,
-    fontSize: 14,
-    fontWeight: "900",
-    letterSpacing: 0.5,
-  },
-  brandTitle: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: Colors.textPrimary,
-    letterSpacing: -0.2,
-  },
-  brandSub: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: Colors.primary,
-  },
-  gpsPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.bgSubtle,
-    borderWidth: 1,
-    borderColor: Colors.borderDefault,
-  },
-  gpsPillActive: {
-    backgroundColor: Colors.successSurface,
-    borderColor: Colors.successBorder,
-  },
-  gpsDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.textMuted,
-  },
-  gpsDotActive: {
-    backgroundColor: Colors.success,
-  },
-  gpsText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: Colors.textMuted,
-  },
-  gpsTextActive: {
-    color: Colors.success,
-  },
-  screenArea: {
-    flex: 1,
-  },
-  authLoadingWrap: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.sm,
-    backgroundColor: Colors.bgMain,
-  },
-  authLoadingText: {
-    ...Typography.captionMedium,
-    color: Colors.textSecondary,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: colors.bgSurface,
+    },
+    topAppBar: {
+      minHeight: Size.headerHeight,
+      paddingHorizontal: Spacing.base,
+      paddingVertical: Spacing.sm,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      backgroundColor: colors.bgSurface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    connectionBanner: {
+      minHeight: 32,
+      paddingHorizontal: Spacing.base,
+      paddingVertical: 6,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: colors.bgSubtle,
+    },
+    connectionBannerOffline: {
+      backgroundColor: colors.warningSurface,
+    },
+    connectionDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 4,
+      backgroundColor: colors.primary,
+    },
+    connectionDotOffline: {
+      backgroundColor: colors.warningText,
+    },
+    connectionText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.warningText,
+    },
+    brandRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: Spacing.sm + 2,
+    },
+    brandBadge: {
+      width: 38,
+      height: 38,
+      borderRadius: Radius.md,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    brandBadgeText: {
+      color: colors.textInverse,
+      fontSize: 14,
+      fontWeight: "900",
+      letterSpacing: 0.5,
+    },
+    brandTitle: {
+      fontSize: 16,
+      fontWeight: "800",
+      color: colors.textPrimary,
+      letterSpacing: -0.2,
+    },
+    brandSub: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.primary,
+    },
+    gpsPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: Spacing.md,
+      minHeight: Size.buttonHeightSm,
+      borderRadius: Radius.pill,
+      backgroundColor: colors.bgSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderDefault,
+    },
+    gpsPillActive: {
+      backgroundColor: colors.successSurface,
+      borderColor: colors.successBorder,
+    },
+    gpsDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 4,
+      backgroundColor: colors.textMuted,
+    },
+    gpsDotActive: {
+      backgroundColor: colors.successText,
+    },
+    gpsText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.textSecondary,
+    },
+    gpsTextActive: {
+      color: colors.successText,
+    },
+    pressed: {
+      opacity: 0.8,
+    },
+    screenArea: {
+      flex: 1,
+    },
+    authLoadingWrap: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: Spacing.sm,
+      backgroundColor: colors.bgMain,
+    },
+    authLoadingText: {
+      ...Typography.captionMedium,
+      color: colors.textSecondary,
+    },
+  });

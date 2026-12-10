@@ -2,7 +2,8 @@ import React, { useEffect, useImperativeHandle, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import L from "leaflet";
 import { CivicReport, ReportCategory } from "../domain/reports";
-import { Colors } from "../design/tokens";
+import { LightColors } from "../design/tokens";
+import { useTheme } from "../design/ThemeContext";
 
 export interface CivicMapViewProps {
   mapRef: React.RefObject<any>;
@@ -61,18 +62,18 @@ function createReportIcon(
     <div style="display:flex;flex-direction:column;align-items:center;${scale}transition:transform 0.15s ease;">
       <div style="
         background:${color};
-        color:${Colors.textInverse};
-        font-size:9px;
-        font-weight:900;
+        color:${LightColors.textInverse};
+        font-size:11px;
+        font-weight:800;
         letter-spacing:0.3px;
-        padding:5px 7px;
-        min-width:36px;
+        padding:5px 8px;
+        min-width:40px;
         text-align:center;
         border-radius:8px;
-        border:2px solid ${Colors.bgSurface};
+        border:2px solid ${LightColors.bgSurface};
         box-shadow:0 3px 8px rgba(0,0,0,0.22);
         font-family:system-ui,-apple-system,sans-serif;
-        line-height:1.1;
+        line-height:1.15;
       ">${abbr}</div>
       <div style="
         width:0;
@@ -88,8 +89,8 @@ function createReportIcon(
   return L.divIcon({
     html,
     className: "civic-pulse-marker",
-    iconSize: [42, 30],
-    iconAnchor: [21, 30],
+    iconSize: [46, 32],
+    iconAnchor: [23, 32],
   });
 }
 
@@ -103,6 +104,7 @@ export function CivicMapView({
   onSelectReport,
   categoryColors,
 }: CivicMapViewProps) {
+  const { colors } = useTheme();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const leafletMapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
@@ -133,7 +135,6 @@ export function CivicMapView({
     [],
   );
 
-  // Initialize Leaflet map once
   useEffect(() => {
     ensureLeafletCss();
     const container = containerRef.current;
@@ -158,7 +159,6 @@ export function CivicMapView({
     markersLayerRef.current = markersLayer;
     userLayerRef.current = userLayer;
 
-    // Ensure proper tile sizing after layout settles
     const rafId = requestAnimationFrame(() => {
       map.invalidateSize();
     });
@@ -181,7 +181,6 @@ export function CivicMapView({
     };
   }, []);
 
-  // Sync report markers
   useEffect(() => {
     const markersLayer = markersLayerRef.current;
     if (!markersLayer) return;
@@ -205,7 +204,6 @@ export function CivicMapView({
     });
   }, [reports, selectedReportId, categoryColors]);
 
-  // Sync user location marker when tracking is active
   useEffect(() => {
     const userLayer = userLayerRef.current;
     if (!userLayer) return;
@@ -216,23 +214,23 @@ export function CivicMapView({
 
     L.circleMarker([userLocation.latitude, userLocation.longitude], {
       radius: 14,
-      color: "#2563EB",
+      color: colors.userLocationDot,
       weight: 1,
       opacity: 0.35,
-      fillColor: "#3B82F6",
+      fillColor: colors.userLocationRing,
       fillOpacity: 0.2,
     }).addTo(userLayer);
 
     L.circleMarker([userLocation.latitude, userLocation.longitude], {
       radius: 7,
-      color: "#FFFFFF",
+      color: LightColors.bgSurface,
       weight: 2.5,
-      fillColor: "#2563EB",
+      fillColor: colors.userLocationDot,
       fillOpacity: 1,
     })
       .bindTooltip("Lokasi Anda", { direction: "top" })
       .addTo(userLayer);
-  }, [isTracking, userLocation]);
+  }, [isTracking, userLocation, colors.userLocationDot, colors.userLocationRing]);
 
   return (
     <View
@@ -245,7 +243,7 @@ export function CivicMapView({
           width: "100%",
           height: "100%",
           zIndex: 0,
-          backgroundColor: Colors.bgSubtle,
+          backgroundColor: colors.bgSubtle,
         }}
       />
     </View>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import * as Location from "expo-location";
 
 const DEFAULT_DISTANCE_INTERVAL = 15;
+const WATCH_BASE_DISTANCE_METERS = 8;
 
 function getAdaptiveDistanceInterval(speed: number | null): number {
   if (speed === null || !Number.isFinite(speed) || speed < 1.5) {
@@ -60,6 +61,8 @@ export function useLocationTracking() {
     setIsTracking(false);
   }, []);
 
+  // Keep a single stable OS GPS subscription while tracking is active
+  // so speed fluctuations don't tear down & recreate watchPositionAsync.
   useEffect(() => {
     if (!isTracking) {
       return;
@@ -73,7 +76,7 @@ export function useLocationTracking() {
         const nextSubscription = await Location.watchPositionAsync(
           {
             accuracy: Location.Accuracy.Balanced,
-            distanceInterval,
+            distanceInterval: WATCH_BASE_DISTANCE_METERS,
             timeInterval: 3000,
           },
           (nextLocation) => {
@@ -115,7 +118,7 @@ export function useLocationTracking() {
       active = false;
       subscription?.remove();
     };
-  }, [distanceInterval, isTracking]);
+  }, [isTracking]);
 
   return {
     location,

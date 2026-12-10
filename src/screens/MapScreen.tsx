@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -6,10 +6,18 @@ import {
   Text,
   View,
 } from "react-native";
-import { LocateFixed, Square } from "lucide-react-native";
+import { Crosshair, LocateFixed, Square } from "lucide-react-native";
 import { CivicReport, ReportCategory } from "../domain/reports";
 import { CivicMapView } from "../components/CivicMapView";
-import { Colors, Radius, Shadow, Size, Spacing, Typography } from "../design/tokens";
+import {
+  Radius,
+  Shadow,
+  Size,
+  Spacing,
+  ThemeColors,
+  Typography,
+} from "../design/tokens";
+import { useTheme } from "../design/ThemeContext";
 
 interface MapScreenProps {
   mapRef: React.RefObject<any>;
@@ -51,14 +59,33 @@ export function MapScreen({
   onOpenReportDetail,
   getDistanceStr,
 }: MapScreenProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [filter, setFilter] = useState<FilterCategory>("Semua");
 
-  const filteredReports = filter === "Semua"
-    ? reports
-    : reports.filter((r) => r.category === filter);
+  const filteredReports = useMemo(
+    () => (filter === "Semua" ? reports : reports.filter((r) => r.category === filter)),
+    [filter, reports],
+  );
 
+  // Sinkronkan kartu bawah dengan daftar yang sedang difilter
   const selectedReport =
-    reports.find((r) => r.id === selectedReportId) ?? filteredReports[0] ?? reports[0];
+    filteredReports.find((r) => r.id === selectedReportId) ??
+    filteredReports[0] ??
+    null;
+
+  const handleRecenterUser = () => {
+    if (!userLocation) return;
+    mapRef.current?.animateToRegion(
+      {
+        latitude: userLocation.latitude,
+        longitude: userLocation.longitude,
+        latitudeDelta: 0.012,
+        longitudeDelta: 0.012,
+      },
+      350,
+    );
+  };
 
   return (
     <View style={styles.container}>
@@ -97,6 +124,7 @@ export function MapScreen({
           })}
         </ScrollView>
       </View>
+
       {locationError ? (
         <View style={styles.locationError} accessibilityRole="alert">
           <Text style={styles.locationErrorText}>{locationError}</Text>
@@ -111,38 +139,54 @@ export function MapScreen({
           isTracking={isTracking}
           userLocation={userLocation}
           reports={filteredReports}
-          selectedReportId={selectedReportId}
+          selectedReportId={selectedReport?.id ?? ""}
           onSelectReport={(id) => {
             onSelectReport(id);
-            const found = reports.find((r) => r.id === id);
+            const found = filteredReports.find((r) => r.id === id);
             if (found) onFocusReport(found);
           }}
           categoryColors={categoryColors}
         />
 
-        {/* Floating Tracking FAB */}
-        <Pressable
-          style={({ pressed }) => [
-            styles.trackingFab,
-            isTracking && styles.trackingFabActive,
-            pressed && styles.trackingFabPressed,
-          ]}
-          onPress={onToggleTracking}
-          accessibilityRole="button"
-          accessibilityLabel={isTracking ? "Hentikan GPS" : "Aktifkan pelacakan GPS"}
-        >
-          {isTracking ? (
-            <Square color={Colors.textInverse} size={16} />
-          ) : (
-            <LocateFixed color={Colors.primary} size={18} />
-          )}
-          <Text style={[styles.trackingFabText, isTracking && styles.trackingFabTextActive]}>
-            {isTracking ? `${distanceInterval}m` : "GPS"}
-          </Text>
-        </Pressable>
+        {/* Floating Map Controls */}
+        <View style={styles.floatingControls}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.trackingFab,
+              isTracking && styles.trackingFabActive,
+              pressed && styles.fabPressed,
+            ]}
+            onPress={onToggleTracking}
+            accessibilityRole="button"
+            accessibilityLabel={isTracking ? "Hentikan pelacakan GPS" : "Aktifkan pelacakan GPS"}
+          >
+            {isTracking ? (
+              <Square color={colors.textInverse} size={16} />
+            ) : (
+              <LocateFixed color={colors.primary} size={18} />
+            )}
+            <Text style={[styles.trackingFabText, isTracking && styles.trackingFabTextActive]}>
+              {isTracking ? `GPS ${distanceInterval}m` : "Aktifkan GPS"}
+            </Text>
+          </Pressable>
+
+          {isTracking && userLocation ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.recenterFab,
+                pressed && styles.fabPressed,
+              ]}
+              onPress={handleRecenterUser}
+              accessibilityRole="button"
+              accessibilityLabel="Pusatkan peta ke lokasi saya"
+            >
+              <Crosshair color={colors.primary} size={20} />
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
-      {/* ── Selected Report Bottom Card ─────────────────────────────── */}
+      {/* ── Selected Report Bottom Card / Empty State ───────────────── */}
       {selectedReport ? (
         <View style={styles.bottomCard}>
           <View style={styles.bottomCardHeader}>
@@ -153,10 +197,10 @@ export function MapScreen({
                   {
                     backgroundColor:
                       selectedReport.category === "Jalan"
-                        ? Colors.criticalSurface
+                        ? colors.criticalSurface
                         : selectedReport.category === "Banjir"
-                        ? Colors.infoSurface
-                        : Colors.warningSurface,
+                        ? colors.infoSurface
+                        : colors.warningSurface,
                   },
                 ]}
               >
@@ -166,10 +210,10 @@ export function MapScreen({
                     {
                       color:
                         selectedReport.category === "Jalan"
-                          ? Colors.criticalText
+                          ? colors.criticalText
                           : selectedReport.category === "Banjir"
-                          ? Colors.infoText
-                          : Colors.warningText,
+                          ? colors.infoText
+                          : colors.warningText,
                     },
                   ]}
                 >
@@ -196,170 +240,211 @@ export function MapScreen({
               ]}
               onPress={() => onOpenReportDetail(selectedReport)}
               accessibilityRole="button"
+              accessibilityLabel={`Lihat rincian laporan ${selectedReport.title}`}
             >
               <Text style={styles.detailButtonText}>Lihat Rincian Laporan Lengkap →</Text>
             </Pressable>
           </View>
         </View>
-      ) : null}
+      ) : (
+        <View style={styles.bottomCard}>
+          <Text style={styles.bottomCardTitle}>Belum Ada Titik pada Kategori Ini</Text>
+          <Text style={styles.bottomCardDesc}>
+            Tidak ada laporan untuk kategori {filter}. Pilih kategori lain untuk melihat titik di peta.
+          </Text>
+          <View style={styles.bottomCardActions}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.detailButton,
+                pressed && styles.detailButtonPressed,
+              ]}
+              onPress={() => setFilter("Semua")}
+              accessibilityRole="button"
+              accessibilityLabel="Tampilkan semua titik laporan di peta"
+            >
+              <Text style={styles.detailButtonText}>Tampilkan Semua Titik</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.bgMain,
-  },
-  filterBar: {
-    backgroundColor: Colors.bgSurface,
-    paddingVertical: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderSubtle,
-    zIndex: 10,
-  },
-  locationError: {
-    paddingHorizontal: Spacing.base,
-    paddingVertical: Spacing.sm,
-    backgroundColor: Colors.warningSurface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.warningBorder,
-  },
-  locationErrorText: {
-    color: Colors.warningText,
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  filterScroll: {
-    paddingHorizontal: Spacing.base,
-    gap: Spacing.sm,
-  },
-  filterChip: {
-    paddingHorizontal: Spacing.md,
-    minHeight: 48,
-    paddingVertical: 8,
-    justifyContent: "center",
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.bgSubtle,
-    borderWidth: 1,
-    borderColor: Colors.borderDefault,
-  },
-  filterChipSelected: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  filterChipPressed: {
-    opacity: 0.8,
-    transform: [{ scale: 0.98 }],
-  },
-  filterChipText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: Colors.textSecondary,
-  },
-  filterChipTextSelected: {
-    color: Colors.textInverse,
-    fontWeight: "700",
-  },
-  mapWrap: {
-    flex: 1,
-    position: "relative",
-  },
-  trackingFab: {
-    position: "absolute",
-    right: Spacing.base,
-    top: Spacing.base,
-    paddingHorizontal: Spacing.md,
-    minHeight: 48,
-    paddingVertical: 10,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.bgSurface,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    ...Shadow.float,
-  },
-  trackingFabActive: {
-    backgroundColor: Colors.primary,
-  },
-  trackingFabPressed: {
-    opacity: 0.8,
-  },
-  trackingFabText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: Colors.primary,
-  },
-  trackingFabTextActive: {
-    color: Colors.textInverse,
-  },
-  bottomCard: {
-    backgroundColor: Colors.bgSurface,
-    borderTopLeftRadius: Radius.lg,
-    borderTopRightRadius: Radius.lg,
-    padding: Spacing.base,
-    borderTopWidth: 1,
-    borderTopColor: Colors.borderSubtle,
-    ...Shadow.float,
-  },
-  bottomCardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 6,
-  },
-  badgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-  },
-  catBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Radius.sm,
-  },
-  catBadgeText: {
-    fontSize: 9,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-  },
-  timeText: {
-    fontSize: 11,
-    color: Colors.textMuted,
-  },
-  distText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: Colors.primary,
-  },
-  bottomCardTitle: {
-    ...Typography.h3,
-    fontSize: 15,
-  },
-  bottomCardDesc: {
-    ...Typography.caption,
-    fontSize: 14,
-    marginTop: 3,
-    lineHeight: 16,
-  },
-  bottomCardActions: {
-    marginTop: Spacing.md,
-  },
-  detailButton: {
-    minHeight: Size.touchTarget,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.mintLight,
-    borderWidth: 1,
-    borderColor: Colors.sageSoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  detailButtonText: {
-    color: Colors.primary,
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  detailButtonPressed: {
-    opacity: 0.8,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.bgMain,
+    },
+    filterBar: {
+      backgroundColor: colors.bgSurface,
+      paddingVertical: Spacing.sm,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+      zIndex: 10,
+    },
+    locationError: {
+      paddingHorizontal: Spacing.base,
+      paddingVertical: Spacing.sm,
+      backgroundColor: colors.warningSurface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.warningBorder,
+    },
+    locationErrorText: {
+      color: colors.warningText,
+      fontSize: 13,
+      fontWeight: "600",
+      lineHeight: 19,
+    },
+    filterScroll: {
+      paddingHorizontal: Spacing.base,
+      gap: Spacing.sm,
+    },
+    filterChip: {
+      paddingHorizontal: Spacing.base,
+      minHeight: Size.touchTarget,
+      paddingVertical: 8,
+      justifyContent: "center",
+      borderRadius: Radius.pill,
+      backgroundColor: colors.bgSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderDefault,
+    },
+    filterChipSelected: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    filterChipPressed: {
+      opacity: 0.8,
+      transform: [{ scale: 0.98 }],
+    },
+    filterChipText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.textSecondary,
+    },
+    filterChipTextSelected: {
+      color: colors.textInverse,
+      fontWeight: "700",
+    },
+    mapWrap: {
+      flex: 1,
+      position: "relative",
+    },
+    floatingControls: {
+      position: "absolute",
+      right: Spacing.base,
+      top: Spacing.base,
+      alignItems: "flex-end",
+      gap: Spacing.sm,
+    },
+    trackingFab: {
+      paddingHorizontal: Spacing.md,
+      minHeight: Size.touchTarget,
+      paddingVertical: 10,
+      borderRadius: Radius.pill,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      ...Shadow.float,
+    },
+    trackingFabActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    recenterFab: {
+      width: Size.touchTarget,
+      height: Size.touchTarget,
+      borderRadius: 24,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      alignItems: "center",
+      justifyContent: "center",
+      ...Shadow.float,
+    },
+    fabPressed: {
+      opacity: 0.8,
+    },
+    trackingFabText: {
+      fontSize: 12,
+      fontWeight: "800",
+      color: colors.primary,
+    },
+    trackingFabTextActive: {
+      color: colors.textInverse,
+    },
+    bottomCard: {
+      backgroundColor: colors.bgSurface,
+      borderTopLeftRadius: Radius.lg,
+      borderTopRightRadius: Radius.lg,
+      padding: Spacing.base,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderSubtle,
+      ...Shadow.float,
+    },
+    bottomCardHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 6,
+    },
+    badgeRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: Spacing.sm,
+    },
+    catBadge: {
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: Radius.sm,
+    },
+    catBadgeText: {
+      fontSize: 12,
+      fontWeight: "800",
+      letterSpacing: 0.4,
+    },
+    timeText: {
+      fontSize: 12,
+      color: colors.textMuted,
+    },
+    distText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    bottomCardTitle: {
+      ...Typography.h3,
+      color: colors.textPrimary,
+    },
+    bottomCardDesc: {
+      fontSize: 14,
+      color: colors.textSecondary,
+      marginTop: 4,
+      lineHeight: 20,
+    },
+    bottomCardActions: {
+      marginTop: Spacing.md,
+    },
+    detailButton: {
+      minHeight: Size.touchTarget,
+      borderRadius: Radius.sm,
+      backgroundColor: colors.mintLight,
+      borderWidth: 1,
+      borderColor: colors.sageSoft,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    detailButtonText: {
+      color: colors.primary,
+      fontSize: 14,
+      fontWeight: "700",
+    },
+    detailButtonPressed: {
+      opacity: 0.8,
+    },
+  });
