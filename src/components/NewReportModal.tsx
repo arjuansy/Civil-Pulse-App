@@ -13,7 +13,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Camera, MapPin, Trash2, X } from "lucide-react-native";
+import { Camera, MapPin, Trash2, X, ZoomIn } from "lucide-react-native";
 import { CivicReport, ReportCategory, ReportSeverity } from "../domain/reports";
 import { saveReportFile } from "../storage/reportFileManager";
 import {
@@ -70,6 +70,7 @@ export function NewReportModal({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isPhotoPreviewOpen, setIsPhotoPreviewOpen] = useState(false);
   const [errors, setErrors] = useState<{ title?: string; description?: string; submit?: string }>({});
 
   const validate = (): boolean => {
@@ -119,12 +120,12 @@ export function NewReportModal({
 
       onReportCreated(reportObject);
 
-      // Reset form & foto agar tidak terbawa ke laporan berikutnya
       setTitle("");
       setDescription("");
       setCategory("Jalan");
       setSeverity("Sedang");
       setErrors({});
+      setIsPhotoPreviewOpen(false);
       onClearPhoto();
       onClose();
 
@@ -240,15 +241,22 @@ export function NewReportModal({
             <Text style={styles.sectionHeading}>2. FOTO BUKTI LAPANGAN (OPSIONAL)</Text>
             {capturedPhotoUri ? (
               <View style={styles.photoPreviewBox}>
-                <Image
-                  source={{ uri: capturedPhotoUri }}
-                  style={styles.photoPreview}
-                  resizeMode="cover"
-                  accessibilityLabel="Pratinjau foto bukti lapangan"
-                />
-                <View style={styles.photoOverlayBadge}>
-                  <Text style={styles.photoOverlayText}>Foto Terlampir</Text>
-                </View>
+                <Pressable
+                  style={styles.photoTapArea}
+                  onPress={() => setIsPhotoPreviewOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Lihat foto bukti dalam ukuran penuh"
+                >
+                  <Image
+                    source={{ uri: capturedPhotoUri }}
+                    style={styles.photoPreview}
+                    resizeMode="cover"
+                  />
+                  <View style={styles.photoOverlayBadge}>
+                    <ZoomIn color={LightColors.textInverse} size={13} />
+                    <Text style={styles.photoOverlayText}>Ketuk untuk lihat foto</Text>
+                  </View>
+                </Pressable>
                 <View style={styles.photoActionsRow}>
                   <Pressable
                     style={({ pressed }) => [
@@ -434,6 +442,43 @@ export function NewReportModal({
             </Pressable>
           </View>
         </View>
+
+        {/* Modal Pratinjau Foto Layar Penuh */}
+        <Modal
+          visible={isPhotoPreviewOpen && Boolean(capturedPhotoUri)}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setIsPhotoPreviewOpen(false)}
+        >
+          <View style={styles.lightboxBackdrop}>
+            <Pressable
+              style={[
+                styles.lightboxCloseBtn,
+                { top: Math.max(insets.top + Spacing.md, Spacing.xl) },
+              ]}
+              onPress={() => setIsPhotoPreviewOpen(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Tutup pratinjau foto"
+            >
+              <X color={LightColors.textInverse} size={22} />
+            </Pressable>
+
+            {capturedPhotoUri ? (
+              <Pressable
+                style={styles.lightboxImageWrap}
+                onPress={() => setIsPhotoPreviewOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Ketuk untuk menutup pratinjau foto"
+              >
+                <Image
+                  source={{ uri: capturedPhotoUri }}
+                  style={styles.lightboxImage}
+                  resizeMode="contain"
+                />
+              </Pressable>
+            ) : null}
+          </View>
+        </Modal>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -604,6 +649,10 @@ const createStyles = (colors: ThemeColors) =>
       height: 200,
       position: "relative",
     },
+    photoTapArea: {
+      width: "100%",
+      height: "100%",
+    },
     photoPreview: {
       width: "100%",
       height: "100%",
@@ -612,6 +661,9 @@ const createStyles = (colors: ThemeColors) =>
       position: "absolute",
       top: 10,
       left: 10,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
       paddingHorizontal: 10,
       paddingVertical: 5,
       borderRadius: Radius.sm,
@@ -649,6 +701,34 @@ const createStyles = (colors: ThemeColors) =>
       color: LightColors.textInverse,
       fontSize: 12,
       fontWeight: "700",
+    },
+    lightboxBackdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0, 0, 0, 0.92)",
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    lightboxCloseBtn: {
+      position: "absolute",
+      right: Spacing.base,
+      zIndex: 10,
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: "rgba(255, 255, 255, 0.18)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    lightboxImageWrap: {
+      width: "100%",
+      height: "100%",
+      justifyContent: "center",
+      alignItems: "center",
+      padding: Spacing.base,
+    },
+    lightboxImage: {
+      width: "100%",
+      height: "80%",
     },
     locationConfirmBox: {
       flexDirection: "row",

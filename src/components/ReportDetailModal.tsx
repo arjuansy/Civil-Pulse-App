@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Image,
   Modal,
@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { X } from "lucide-react-native";
+import { X, ZoomIn } from "lucide-react-native";
 import { CivicReport } from "../domain/reports";
 import {
   LightColors,
@@ -40,6 +40,7 @@ export function ReportDetailModal({
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const [isPhotoPreviewOpen, setIsPhotoPreviewOpen] = useState(false);
 
   if (!report) return null;
 
@@ -145,17 +146,22 @@ export function ReportDetailModal({
 
           <ScrollView style={styles.scrollBody} showsVerticalScrollIndicator={false}>
             {report.photoUri ? (
-              <View style={styles.photoContainer}>
+              <Pressable
+                style={styles.photoContainer}
+                onPress={() => setIsPhotoPreviewOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Lihat foto bukti laporan ${report.title} dalam ukuran penuh`}
+              >
                 <Image
                   source={{ uri: report.photoUri }}
                   style={styles.photo}
                   resizeMode="cover"
-                  accessibilityLabel={`Foto bukti laporan ${report.title}`}
                 />
                 <View style={styles.photoTag}>
-                  <Text style={styles.photoTagText}>Bukti Foto Lapangan</Text>
+                  <ZoomIn color={LightColors.textInverse} size={13} />
+                  <Text style={styles.photoTagText}>Ketuk untuk lihat foto</Text>
                 </View>
-              </View>
+              </Pressable>
             ) : null}
 
             <View style={styles.section}>
@@ -284,6 +290,43 @@ export function ReportDetailModal({
             </Pressable>
           </View>
         </View>
+
+        {/* Modal Pratinjau Foto Layar Penuh */}
+        <Modal
+          visible={isPhotoPreviewOpen && Boolean(report.photoUri)}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setIsPhotoPreviewOpen(false)}
+        >
+          <View style={styles.lightboxBackdrop}>
+            <Pressable
+              style={[
+                styles.lightboxCloseBtn,
+                { top: Math.max(insets.top + Spacing.md, Spacing.xl) },
+              ]}
+              onPress={() => setIsPhotoPreviewOpen(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Tutup pratinjau foto"
+            >
+              <X color={LightColors.textInverse} size={22} />
+            </Pressable>
+
+            {report.photoUri ? (
+              <Pressable
+                style={styles.lightboxImageWrap}
+                onPress={() => setIsPhotoPreviewOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Ketuk untuk menutup pratinjau foto"
+              >
+                <Image
+                  source={{ uri: report.photoUri }}
+                  style={styles.lightboxImage}
+                  resizeMode="contain"
+                />
+              </Pressable>
+            ) : null}
+          </View>
+        </Modal>
       </View>
     </Modal>
   );
@@ -393,15 +436,46 @@ const createStyles = (colors: ThemeColors) =>
       position: "absolute",
       bottom: 8,
       left: 8,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
       paddingHorizontal: 10,
-      paddingVertical: 4,
+      paddingVertical: 5,
       borderRadius: Radius.sm,
-      backgroundColor: "rgba(0,0,0,0.70)",
+      backgroundColor: "rgba(0,0,0,0.72)",
     },
     photoTagText: {
       color: LightColors.textInverse,
       fontSize: 12,
       fontWeight: "600",
+    },
+    lightboxBackdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0, 0, 0, 0.92)",
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    lightboxCloseBtn: {
+      position: "absolute",
+      right: Spacing.base,
+      zIndex: 10,
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: "rgba(255, 255, 255, 0.18)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    lightboxImageWrap: {
+      width: "100%",
+      height: "100%",
+      justifyContent: "center",
+      alignItems: "center",
+      padding: Spacing.base,
+    },
+    lightboxImage: {
+      width: "100%",
+      height: "80%",
     },
     section: {
       marginBottom: Spacing.md,

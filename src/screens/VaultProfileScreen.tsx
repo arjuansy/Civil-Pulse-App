@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { Moon, Settings, Smartphone, Sun } from "lucide-react-native";
+import { Check, Moon, Settings, Smartphone, Sun } from "lucide-react-native";
 import { CivicUserSession } from "../storage/secureStore";
 import { CivicPermissionType, PermissionState } from "../hooks/useJustInTimePermissions";
 import {
@@ -49,6 +49,10 @@ export function VaultProfileScreen({
   const { colors, preference, setPreference } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const isWeb = Platform.OS === "web";
+
+  const isCameraGranted = permissionStatuses.camera === "granted";
+  const isLocationGranted = permissionStatuses.location === "granted";
+  const isStorageGranted = permissionStatuses.storage === "granted";
 
   const themeOptions: { key: ThemePreference; label: string; icon: React.ReactNode }[] = [
     {
@@ -217,23 +221,34 @@ export function VaultProfileScreen({
             </View>
             <View style={{ flexDirection: "row", gap: Spacing.xs + 2 }}>
               <Pressable
-                style={({ pressed }) => [styles.permActionBtn, pressed && styles.actionPressed]}
+                style={({ pressed }) => [
+                  isCameraGranted ? styles.permActionBtnGranted : styles.permActionBtnPrimary,
+                  pressed && !isCameraGranted && styles.actionPressed,
+                ]}
                 onPress={() => onRequestPermission("camera")}
+                disabled={isCameraGranted}
                 accessibilityRole="button"
-                accessibilityLabel="Periksa atau minta izin kamera"
+                accessibilityState={{ disabled: isCameraGranted }}
+                accessibilityLabel={
+                  isCameraGranted ? "Izin kamera telah aktif" : "Aktifkan izin kamera"
+                }
               >
-                <Text style={styles.permActionText}>Cek Izin</Text>
+                {isCameraGranted ? <Check color={colors.successText} size={14} /> : null}
+                <Text
+                  style={
+                    isCameraGranted ? styles.permActionTextGranted : styles.permActionTextPrimary
+                  }
+                >
+                  {isCameraGranted ? "Telah Aktif" : "Aktifkan"}
+                </Text>
               </Pressable>
               <Pressable
-                style={({ pressed }) => [
-                  styles.permActionBtnPrimary,
-                  pressed && styles.actionPressed,
-                ]}
+                style={({ pressed }) => [styles.permActionBtn, pressed && styles.actionPressed]}
                 onPress={onOpenCamera}
                 accessibilityRole="button"
                 accessibilityLabel="Buka kamera laporan"
               >
-                <Text style={styles.permActionTextPrimary}>Buka</Text>
+                <Text style={styles.permActionText}>Buka</Text>
               </Pressable>
             </View>
           </View>
@@ -248,15 +263,24 @@ export function VaultProfileScreen({
             </View>
             <Pressable
               style={({ pressed }) => [
-                styles.permActionBtnPrimary,
-                pressed && styles.actionPressed,
+                isLocationGranted ? styles.permActionBtnGranted : styles.permActionBtnPrimary,
+                pressed && !isLocationGranted && styles.actionPressed,
               ]}
               onPress={() => onRequestPermission("location")}
+              disabled={isLocationGranted}
               accessibilityRole="button"
-              accessibilityLabel="Minta izin lokasi GPS"
+              accessibilityState={{ disabled: isLocationGranted }}
+              accessibilityLabel={
+                isLocationGranted ? "Izin lokasi GPS telah aktif" : "Aktifkan izin lokasi GPS"
+              }
             >
-              <Text style={styles.permActionTextPrimary}>
-                {permissionStatuses.location === "granted" ? "Aktif" : "Aktifkan"}
+              {isLocationGranted ? <Check color={colors.successText} size={14} /> : null}
+              <Text
+                style={
+                  isLocationGranted ? styles.permActionTextGranted : styles.permActionTextPrimary
+                }
+              >
+                {isLocationGranted ? "Telah Aktif" : "Aktifkan"}
               </Text>
             </Pressable>
           </View>
@@ -271,15 +295,26 @@ export function VaultProfileScreen({
             </View>
             <Pressable
               style={({ pressed }) => [
-                styles.permActionBtnPrimary,
-                pressed && styles.actionPressed,
+                isStorageGranted ? styles.permActionBtnGranted : styles.permActionBtnPrimary,
+                pressed && !isStorageGranted && styles.actionPressed,
               ]}
               onPress={() => onRequestPermission("storage")}
+              disabled={isStorageGranted}
               accessibilityRole="button"
-              accessibilityLabel="Minta izin galeri dan media"
+              accessibilityState={{ disabled: isStorageGranted }}
+              accessibilityLabel={
+                isStorageGranted
+                  ? "Izin galeri dan media telah aktif"
+                  : "Aktifkan izin galeri dan media"
+              }
             >
-              <Text style={styles.permActionTextPrimary}>
-                {permissionStatuses.storage === "granted" ? "Aktif" : "Aktifkan"}
+              {isStorageGranted ? <Check color={colors.successText} size={14} /> : null}
+              <Text
+                style={
+                  isStorageGranted ? styles.permActionTextGranted : styles.permActionTextPrimary
+                }
+              >
+                {isStorageGranted ? "Telah Aktif" : "Aktifkan"}
               </Text>
             </Pressable>
           </View>
@@ -483,6 +518,18 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: "center",
       alignItems: "center",
     },
+    permActionBtnGranted: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 4,
+      paddingHorizontal: 12,
+      minHeight: Size.touchTarget,
+      borderRadius: Radius.sm,
+      backgroundColor: colors.successSurface,
+      borderWidth: 1,
+      borderColor: colors.successBorder,
+    },
     permActionText: {
       fontSize: 12,
       fontWeight: "700",
@@ -492,6 +539,11 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: 12,
       fontWeight: "700",
       color: colors.textInverse,
+    },
+    permActionTextGranted: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.successText,
     },
     settingsRedirectBtn: {
       marginTop: Spacing.md,
