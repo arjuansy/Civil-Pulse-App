@@ -11,7 +11,8 @@ import {
   View,
 } from "react-native";
 import { Building2, MapPin, PhoneCall, ShieldCheck } from "lucide-react-native";
-import { DISASTER_ALERTS, DisasterAlert, AlertLevel } from "../domain/disasterAlerts";
+import { DisasterAlert, AlertLevel } from "../domain/disasterAlerts";
+import { selectAlerts, useCivicStore } from "../store/useCivicStore";
 import {
   LightColors,
   Radius,
@@ -26,14 +27,15 @@ import { useTheme } from "../design/ThemeContext";
 export function AlertsScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const alerts = useCivicStore(selectAlerts);
   const [selectedFilter, setSelectedFilter] = useState<"Semua" | AlertLevel>("Semua");
 
   const filteredAlerts = useMemo(
     () =>
       selectedFilter === "Semua"
-        ? DISASTER_ALERTS
-        : DISASTER_ALERTS.filter((a) => a.level === selectedFilter),
-    [selectedFilter],
+        ? alerts
+        : alerts.filter((a) => a.level === selectedFilter),
+    [alerts, selectedFilter],
   );
 
   const handleEmergencyCall = useCallback(async (number: string, label: string) => {

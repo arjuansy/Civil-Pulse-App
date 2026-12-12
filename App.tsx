@@ -14,12 +14,24 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 // Domain & Geo
-import {
-  CivicReport,
-  createDemoReports,
-  ReportCategory,
-} from "./src/domain/reports";
+import { CivicReport, ReportCategory } from "./src/domain/reports";
+import { AlertLevel, DisasterAlert } from "./src/domain/disasterAlerts";
 import { formatDistance, haversineDistanceMeters } from "./src/geo/haversine";
+
+// Store (Zustand UDF - Single Source of Truth + Precision Selectors)
+import {
+  DEFAULT_CITY_CENTER,
+  ReportModerationPatch,
+  selectActiveAdminTab,
+  selectActiveTab,
+  selectAlerts,
+  selectIsReportsLoading,
+  selectLastCapturedPhotoUri,
+  selectRealtimeStatus,
+  selectReports,
+  selectSelectedReportId,
+  useCivicStore,
+} from "./src/store/useCivicStore";
 
 // Hooks
 import { useLocationTracking } from "./src/hooks/useLocationTracking";
@@ -32,11 +44,13 @@ import {
 import {
   CivicUserSession,
   getActiveSession,
+  isAdminRole,
   logoutUser,
 } from "./src/storage/secureStore";
 
 // Design Tokens & Theme
 import {
+  LightColors,
   Radius,
   Size,
   Spacing,
@@ -49,7 +63,9 @@ import { ThemeProvider, useTheme } from "./src/design/ThemeContext";
 import { CivicCameraModal } from "./src/components/CivicCameraModal";
 import { ReportDetailModal } from "./src/components/ReportDetailModal";
 import { NewReportModal } from "./src/components/NewReportModal";
-import { BottomNavBar, ActiveNavTab } from "./src/components/BottomNavBar";
+import { BottomNavBar } from "./src/components/BottomNavBar";
+import { AdminBottomNavBar } from "./src/components/AdminBottomNavBar";
+import { AdminReportModerationModal } from "./src/components/AdminReportModerationModal";
 
 // Screens
 import { HomeScreen } from "./src/screens/HomeScreen";
@@ -57,17 +73,16 @@ import { MapScreen } from "./src/screens/MapScreen";
 import { AlertsScreen } from "./src/screens/AlertsScreen";
 import { VaultProfileScreen } from "./src/screens/VaultProfileScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
+import { AdminLoginScreen } from "./src/screens/AdminLoginScreen";
+import { AdminDashboardScreen } from "./src/screens/AdminDashboardScreen";
+import { AdminReportsScreen } from "./src/screens/AdminReportsScreen";
+import { AdminAlertsScreen } from "./src/screens/AdminAlertsScreen";
 import { isCivicReport, realtimeReports$ } from "./src/services/reportRealtime";
 
 const REPORTS_WEBSOCKET_URL = process.env.EXPO_PUBLIC_CIVIC_REPORTS_WS_URL;
 
-const DEFAULT_CENTER = {
-  latitude: -6.9175,
-  longitude: 107.6191,
-};
-
 const INITIAL_REGION = {
-  ...DEFAULT_CENTER,
+  ...DEFAULT_CITY_CENTER,
   latitudeDelta: 0.012,
   longitudeDelta: 0.012,
 };
@@ -95,21 +110,40 @@ function CivicPulseApp() {
     [colors.catBanjir, colors.catFasilitas, colors.catJalan],
   );
 
+  // ── Zustand Precision Selectors (UDF Single Source of Truth) ───────────────
+  const allReports = useCivicStore(selectReports);
+  const allAlerts = useCivicStore(selectAlerts);
+  const selectedReportId = useCivicStore(selectSelectedReportId);
+  const activeTab = useCivicStore(selectActiveTab);
+  const activeAdminTab = useCivicStore(selectActiveAdminTab);
+  const realtimeStatus = useCivicStore(selectRealtimeStatus);
+  const isReportsLoading = useCivicStore(selectIsReportsLoading);
+  const lastCapturedPhotoUri = useCivicStore(selectLastCapturedPhotoUri);
+
+  const upsertReport = useCivicStore((s) => s.upsertReport);
+  const updateReportModeration = useCivicStore((s) => s.updateReportModeration);
+  const removeReport = useCivicStore((s) => s.removeReport);
+  const addDisasterAlert = useCivicStore((s) => s.addDisasterAlert);
+  const updateDisasterAlertLevel = useCivicStore((s) => s.updateDisasterAlertLevel);
+  const removeDisasterAlert = useCivicStore((s) => s.removeDisasterAlert);
+  const setSelectedReportId = useCivicStore((s) => s.setSelectedReportId);
+  const setActiveTab = useCivicStore((s) => s.setActiveTab);
+  const setActiveAdminTab = useCivicStore((s) => s.setActiveAdminTab);
+  const setRealtimeStatus = useCivicStore((s) => s.setRealtimeStatus);
+  const setReportsLoading = useCivicStore((s) => s.setReportsLoading);
+  const setLastCapturedPhotoUri = useCivicStore((s) => s.setLastCapturedPhotoUri);
+  const resetStore = useCivicStore((s) => s.resetStore);
+
   const mapRef = useRef<any>(null);
   const reportSocketRef = useRef<WebSocket | null>(null);
   const [isOnline, setIsOnline] = useState<boolean | null>(null);
-  const [realtimeStatus, setRealtimeStatus] = useState<
-    "local" | "connecting" | "connected" | "offline" | "reconnecting"
-  >("connecting");
 
-  // ── Navigation State ───────────────────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState<ActiveNavTab>("beranda");
-
-  // ── Modal States ───────────────────────────────────────────────────────────
+  // ── Local Ephemeral UI Modal & Auth Portal States ──────────────────────────
+  const [authPortal, setAuthPortal] = useState<"warga" | "admin">("warga");
   const [isNewReportModalOpen, setIsNewReportModalOpen] = useState(false);
   const [selectedDetailReport, setSelectedDetailReport] = useState<CivicReport | null>(null);
+  const [selectedAdminReport, setSelectedAdminReport] = useState<CivicReport | null>(null);
   const [isCameraActive, setIsCameraActive] = useState(false);
-  const [lastCapturedPhotoUri, setLastCapturedPhotoUri] = useState<string | null>(null);
 
   // ── LBS & Tracking ─────────────────────────────────────────────────────────
   const {
@@ -121,23 +155,7 @@ function CivicPulseApp() {
     stopTracking,
   } = useLocationTracking();
 
-  // Anchor demo reports once so markers do not drift every time GPS updates
-  const demoAnchorRef = useRef<{ latitude: number; longitude: number } | null>(null);
-  if (!demoAnchorRef.current) {
-    demoAnchorRef.current = location?.coords
-      ? { latitude: location.coords.latitude, longitude: location.coords.longitude }
-      : DEFAULT_CENTER;
-  }
-
-  const initialReports = useMemo(
-    () => createDemoReports(demoAnchorRef.current ?? DEFAULT_CENTER),
-    [],
-  );
-
-  const [allReports, setAllReports] = useState<CivicReport[]>(initialReports);
-  const [isReportsLoading, setIsReportsLoading] = useState(false);
   const [initialDataError, setInitialDataError] = useState<string | null>(null);
-  const [selectedReportId, setSelectedReportId] = useState("report-1");
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
@@ -148,14 +166,10 @@ function CivicPulseApp() {
 
   useEffect(() => {
     const subscription = realtimeReports$.subscribe((report) => {
-      setAllReports((current) => {
-        const existingIndex = current.findIndex((item) => item.id === report.id);
-        if (existingIndex === -1) return [report, ...current];
-        return current.map((item) => (item.id === report.id ? report : item));
-      });
+      upsertReport(report);
     });
     return () => subscription.unsubscribe();
-  }, []);
+  }, [upsertReport]);
 
   useEffect(() => {
     if (isOnline === null) return;
@@ -235,11 +249,21 @@ function CivicPulseApp() {
       }
       socket?.close();
     };
-  }, [isOnline]);
+  }, [isOnline, setRealtimeStatus]);
 
   // ── SecureStore State ──────────────────────────────────────────────────────
   const [activeSession, setActiveSession] = useState<CivicUserSession | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
+
+  const isAdminSession = activeSession ? isAdminRole(activeSession.role) : false;
+
+  const pendingReportsCount = useMemo(
+    () =>
+      allReports.filter(
+        (report) => (report.status ?? "Menunggu Verifikasi") === "Menunggu Verifikasi",
+      ).length,
+    [allReports],
+  );
 
   // ── JIT Permissions ────────────────────────────────────────────────────────
   const {
@@ -267,21 +291,42 @@ function CivicPulseApp() {
     loadInitialData();
   }, []);
 
-  // Sinkronkan status izin nyata saat tab Akun dibuka
+  // Sinkronkan status izin nyata saat tab Akun dibuka (baik Warga maupun Admin)
   useEffect(() => {
-    if (activeTab !== "vault") return;
+    const isProfileTab = isAdminSession
+      ? activeAdminTab === "akun"
+      : activeTab === "vault";
+    if (!isProfileTab) return;
     void checkStatus("camera");
     void checkStatus("location");
     void checkStatus("storage");
-  }, [activeTab, checkStatus]);
+  }, [activeAdminTab, activeTab, checkStatus, isAdminSession]);
 
-  // Android hardware Back button: kembali ke Beranda sebelum keluar aplikasi
+  // Android hardware Back button: kembali ke halaman utama sebelum keluar aplikasi
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!activeSession) {
+        if (authPortal === "admin") {
+          setAuthPortal("warga");
+          return true;
+        }
+        return false;
+      }
       if (isCameraActive) {
         setIsCameraActive(false);
         return true;
+      }
+      if (isAdminSession) {
+        if (selectedAdminReport) {
+          setSelectedAdminReport(null);
+          return true;
+        }
+        if (activeAdminTab !== "dashboard") {
+          setActiveAdminTab("dashboard");
+          return true;
+        }
+        return false;
       }
       if (selectedDetailReport) {
         setSelectedDetailReport(null);
@@ -298,11 +343,26 @@ function CivicPulseApp() {
       return false;
     });
     return () => sub.remove();
-  }, [activeTab, isCameraActive, isNewReportModalOpen, selectedDetailReport]);
+  }, [
+    activeAdminTab,
+    activeSession,
+    activeTab,
+    authPortal,
+    isAdminSession,
+    isCameraActive,
+    isNewReportModalOpen,
+    selectedAdminReport,
+    selectedDetailReport,
+    setActiveAdminTab,
+    setActiveTab,
+  ]);
 
   // Animasi kamera peta saat lokasi pengguna berubah dan sedang di tab peta
   useEffect(() => {
-    if (!location || activeTab !== "peta") return;
+    const isMapTab = isAdminSession
+      ? activeAdminTab === "peta"
+      : activeTab === "peta";
+    if (!location || !isMapTab) return;
     mapRef.current?.animateToRegion(
       {
         latitude: location.coords.latitude,
@@ -312,7 +372,7 @@ function CivicPulseApp() {
       },
       500,
     );
-  }, [location, activeTab]);
+  }, [location, activeTab, activeAdminTab, isAdminSession]);
 
   // ── Helper Jarak Haversine ─────────────────────────────────────────────────
   const getDistanceStr = useCallback(
@@ -323,33 +383,91 @@ function CivicPulseApp() {
     [location],
   );
 
-  const focusReportOnMap = useCallback((report: CivicReport) => {
-    setSelectedReportId(report.id);
-    mapRef.current?.animateToRegion(
-      {
-        latitude: report.latitude,
-        longitude: report.longitude,
-        latitudeDelta: 0.008,
-        longitudeDelta: 0.008,
-      },
-      350,
-    );
-  }, []);
+  const focusReportOnMap = useCallback(
+    (report: CivicReport) => {
+      setSelectedReportId(report.id);
+      mapRef.current?.animateToRegion(
+        {
+          latitude: report.latitude,
+          longitude: report.longitude,
+          latitudeDelta: 0.008,
+          longitudeDelta: 0.008,
+        },
+        350,
+      );
+    },
+    [setSelectedReportId],
+  );
 
   const openNewReport = useCallback(() => setIsNewReportModalOpen(true), []);
-  const navigateToAlerts = useCallback(() => setActiveTab("siaga"), []);
-  const navigateToMap = useCallback((reportId?: string) => {
-    if (reportId) setSelectedReportId(reportId);
-    setActiveTab("peta");
-  }, []);
+  const navigateToAlerts = useCallback(() => setActiveTab("siaga"), [setActiveTab]);
+  const navigateToMap = useCallback(
+    (reportId?: string) => {
+      if (reportId) setSelectedReportId(reportId);
+      setActiveTab("peta");
+    },
+    [setActiveTab, setSelectedReportId],
+  );
   const selectReportDetail = useCallback((report: CivicReport) => {
     setSelectedDetailReport(report);
   }, []);
-  const handleClearPhoto = useCallback(() => setLastCapturedPhotoUri(null), []);
+  const handleClearPhoto = useCallback(
+    () => setLastCapturedPhotoUri(null),
+    [setLastCapturedPhotoUri],
+  );
 
   const handleRefreshReports = useCallback(() => {
-    setIsReportsLoading(false);
-  }, []);
+    setReportsLoading(false);
+  }, [setReportsLoading]);
+
+  // ── Admin Handlers ─────────────────────────────────────────────────────────
+  const handleSaveReportModeration = useCallback(
+    (reportId: string, patch: ReportModerationPatch) => {
+      const updated = updateReportModeration(reportId, patch);
+      if (updated) {
+        realtimeReports$.next(updated);
+        const socket = reportSocketRef.current;
+        if (socket?.readyState === WebSocket.OPEN) {
+          try {
+            socket.send(JSON.stringify({ type: "report.upsert", report: updated }));
+          } catch (error) {
+            console.warn("Gagal mengirim pembaruan moderasi melalui WebSocket:", error);
+          }
+        }
+      }
+      setSelectedAdminReport(null);
+    },
+    [updateReportModeration],
+  );
+
+  const handleDeleteAdminReport = useCallback(
+    (reportId: string) => {
+      removeReport(reportId);
+      setSelectedAdminReport(null);
+    },
+    [removeReport],
+  );
+
+  const handlePublishAlert = useCallback(
+    (alert: DisasterAlert) => {
+      addDisasterAlert(alert);
+    },
+    [addDisasterAlert],
+  );
+
+  const handleUpdateAlertLevel = useCallback(
+    (alertId: string, level: AlertLevel) => {
+      updateDisasterAlertLevel(alertId, level);
+    },
+    [updateDisasterAlertLevel],
+  );
+
+  const handleDeleteAlert = useCallback(
+    (alertId: string) => {
+      removeDisasterAlert(alertId);
+    },
+    [removeDisasterAlert],
+  );
 
   // ── Handlers Logout dengan Konfirmasi ──────────────────────────────────────
   const executeLogout = async () => {
@@ -358,8 +476,11 @@ function CivicPulseApp() {
       Alert.alert("Logout Gagal", "Sebagian sesi tidak berhasil dihapus.");
       return;
     }
+    setSelectedAdminReport(null);
+    setSelectedDetailReport(null);
+    setAuthPortal("warga");
     setActiveSession(null);
-    setActiveTab("beranda");
+    resetStore();
   };
 
   const handleLogout = () => {
@@ -439,17 +560,200 @@ function CivicPulseApp() {
     return (
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
         <StatusBar style={isDark ? "light" : "dark"} />
-        <LoginScreen
-          onLoginSuccess={(session) => {
-            setActiveSession(session);
-            setActiveTab("beranda");
+        {authPortal === "admin" ? (
+          <AdminLoginScreen
+            onLoginSuccess={(session) => {
+              setActiveSession(session);
+              setActiveAdminTab("dashboard");
+              setAuthPortal("warga");
+            }}
+            onBackToCitizenLogin={() => setAuthPortal("warga")}
+          />
+        ) : (
+          <LoginScreen
+            onLoginSuccess={(session) => {
+              setActiveSession(session);
+              setActiveTab("beranda");
+              setActiveAdminTab("dashboard");
+            }}
+            onOpenAdminLogin={() => setAuthPortal("admin")}
+            initialDataError={initialDataError}
+          />
+        )}
+      </SafeAreaView>
+    );
+  }
+
+  // ── ADMIN COMMAND CENTER SHELL ─────────────────────────────────────────────
+  if (isAdminSession) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
+        <StatusBar style={isDark ? "light" : "dark"} />
+
+        {/* ── ADMIN TOP APP BAR ──────────────────────────────────────────── */}
+        <View style={styles.topAppBar}>
+          <View style={styles.brandRow}>
+            <View style={[styles.brandBadge, styles.adminBrandBadge]}>
+              <Text style={styles.adminBrandBadgeText}>CP</Text>
+            </View>
+            <View>
+              <Text style={styles.brandTitle}>Civic Pulse</Text>
+              <Text style={styles.adminBrandSub}>COMMAND CENTER · ADMIN</Text>
+            </View>
+          </View>
+
+          <Pressable
+            style={({ pressed }) => [
+              styles.adminQueuePill,
+              pendingReportsCount > 0 && styles.adminQueuePillAlert,
+              pressed && styles.pressed,
+            ]}
+            onPress={() => setActiveAdminTab("moderasi")}
+            accessibilityRole="button"
+            accessibilityLabel={
+              pendingReportsCount > 0
+                ? `${pendingReportsCount} laporan menunggu verifikasi. Ketuk untuk membuka antrean moderasi.`
+                : "Semua laporan terverifikasi. Ketuk untuk membuka daftar moderasi."
+            }
+          >
+            <View
+              style={[
+                styles.gpsDot,
+                pendingReportsCount > 0
+                  ? styles.adminQueueDotAlert
+                  : styles.gpsDotActive,
+              ]}
+            />
+            <Text
+              style={[
+                styles.adminQueueText,
+                pendingReportsCount > 0
+                  ? styles.adminQueueTextAlert
+                  : styles.gpsTextActive,
+              ]}
+            >
+              {pendingReportsCount > 0
+                ? `${pendingReportsCount} Menunggu`
+                : "Terverifikasi"}
+            </Text>
+          </Pressable>
+        </View>
+
+        {showConnectionBanner ? (
+          <View
+            style={[
+              styles.connectionBanner,
+              realtimeStatus === "offline" && styles.connectionBannerOffline,
+            ]}
+            accessibilityRole="alert"
+            accessibilityLabel={`Status koneksi: ${connectionLabel}`}
+          >
+            <View
+              style={[
+                styles.connectionDot,
+                realtimeStatus === "offline" && styles.connectionDotOffline,
+              ]}
+            />
+            <Text style={styles.connectionText}>{connectionLabel}</Text>
+          </View>
+        ) : null}
+
+        {/* ── ADMIN MAIN CONTENT AREA ────────────────────────────────────── */}
+        <View style={styles.screenArea}>
+          {activeAdminTab === "dashboard" && (
+            <AdminDashboardScreen
+              activeSession={activeSession}
+              reports={allReports}
+              alerts={allAlerts}
+              onOpenModerationQueue={() => setActiveAdminTab("moderasi")}
+              onOpenAlertsManager={() => setActiveAdminTab("peringatan")}
+              onOpenHotspotMap={() => setActiveAdminTab("peta")}
+              onSelectReportToModerate={(report) => setSelectedAdminReport(report)}
+            />
+          )}
+
+          {activeAdminTab === "moderasi" && (
+            <AdminReportsScreen
+              reports={allReports}
+              getDistanceStr={getDistanceStr}
+              onSelectReportToModerate={(report) => setSelectedAdminReport(report)}
+            />
+          )}
+
+          {activeAdminTab === "peringatan" && (
+            <AdminAlertsScreen
+              alerts={allAlerts}
+              onPublishAlert={handlePublishAlert}
+              onUpdateAlertLevel={handleUpdateAlertLevel}
+              onDeleteAlert={handleDeleteAlert}
+            />
+          )}
+
+          {activeAdminTab === "peta" && (
+            <MapScreen
+              mapRef={mapRef}
+              initialRegion={INITIAL_REGION}
+              reports={allReports}
+              selectedReportId={selectedReportId}
+              onSelectReport={(id) => setSelectedReportId(id)}
+              categoryColors={categoryColors}
+              isTracking={isTracking}
+              userLocation={location?.coords ?? null}
+              distanceInterval={distanceInterval}
+              locationError={locationError}
+              onToggleTracking={isTracking ? stopTracking : startTracking}
+              onFocusReport={focusReportOnMap}
+              onOpenReportDetail={(report) => setSelectedAdminReport(report)}
+              getDistanceStr={getDistanceStr}
+            />
+          )}
+
+          {activeAdminTab === "akun" && (
+            <VaultProfileScreen
+              activeSession={activeSession}
+              onLogout={handleLogout}
+              initialDataError={initialDataError}
+              onOpenCamera={handleOpenCamera}
+              permissionStatuses={permissionStatuses}
+              onRequestPermission={handlePermissionRequest}
+              onOpenDeviceSettings={openDeviceSettings}
+            />
+          )}
+        </View>
+
+        {/* ── ADMIN BOTTOM NAVIGATION BAR ────────────────────────────────── */}
+        <AdminBottomNavBar
+          activeTab={activeAdminTab}
+          pendingCount={pendingReportsCount}
+          onSelectTab={(tab) => setActiveAdminTab(tab)}
+        />
+
+        {/* ── ADMIN MODALS ───────────────────────────────────────────────── */}
+        <AdminReportModerationModal
+          visible={selectedAdminReport !== null}
+          report={selectedAdminReport}
+          distance={selectedAdminReport ? getDistanceStr(selectedAdminReport) : "--"}
+          onClose={() => setSelectedAdminReport(null)}
+          onSaveModeration={handleSaveReportModeration}
+          onDeleteReport={handleDeleteAdminReport}
+          onFocusMap={() => {
+            if (selectedAdminReport) {
+              focusReportOnMap(selectedAdminReport);
+              setActiveAdminTab("peta");
+            }
           }}
-          initialDataError={initialDataError}
+        />
+
+        <CivicCameraModal
+          visible={isCameraActive}
+          onClose={() => setIsCameraActive(false)}
+          onPhotoSaved={(saved) => setLastCapturedPhotoUri(saved.localUri)}
         />
       </SafeAreaView>
     );
   }
 
+  // ── CITIZEN SHELL (TIDAK DIUBAH) ───────────────────────────────────────────
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
       <StatusBar style={isDark ? "light" : "dark"} />
@@ -659,8 +963,19 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: "center",
       justifyContent: "center",
     },
+    adminBrandBadge: {
+      backgroundColor: LightColors.primaryDark,
+      borderWidth: 1,
+      borderColor: colors.primary,
+    },
     brandBadgeText: {
       color: colors.textInverse,
+      fontSize: 14,
+      fontWeight: "900",
+      letterSpacing: 0.5,
+    },
+    adminBrandBadgeText: {
+      color: LightColors.textInverse,
       fontSize: 14,
       fontWeight: "900",
       letterSpacing: 0.5,
@@ -676,6 +991,12 @@ const createStyles = (colors: ThemeColors) =>
       fontWeight: "600",
       color: colors.primary,
     },
+    adminBrandSub: {
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.6,
+      color: colors.warningText,
+    },
     gpsPill: {
       flexDirection: "row",
       alignItems: "center",
@@ -690,6 +1011,32 @@ const createStyles = (colors: ThemeColors) =>
     gpsPillActive: {
       backgroundColor: colors.successSurface,
       borderColor: colors.successBorder,
+    },
+    adminQueuePill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: Spacing.md,
+      minHeight: Size.buttonHeightSm,
+      borderRadius: Radius.pill,
+      backgroundColor: colors.successSurface,
+      borderWidth: 1,
+      borderColor: colors.successBorder,
+    },
+    adminQueuePillAlert: {
+      backgroundColor: colors.warningSurface,
+      borderColor: colors.warningBorder,
+    },
+    adminQueueDotAlert: {
+      backgroundColor: colors.warningText,
+    },
+    adminQueueText: {
+      fontSize: 12,
+      fontWeight: "700",
+      fontVariant: ["tabular-nums"],
+    },
+    adminQueueTextAlert: {
+      color: colors.warningText,
     },
     gpsDot: {
       width: 7,

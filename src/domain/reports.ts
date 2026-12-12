@@ -14,6 +14,8 @@ export type CivicReport = {
   status?: ReportStatus;
   photoUri?: string;
   reporterNik?: string;
+  adminNote?: string;
+  updatedAt?: string;
 };
 
 type DemoReport = Omit<CivicReport, "latitude" | "longitude"> & {
@@ -32,6 +34,7 @@ const DEMO_REPORTS: DemoReport[] = [
     eastMeters: -180,
     reportedAt: "12 menit lalu",
     status: "Sedang Ditangani",
+    adminNote: "Tim Dinas Bina Marga telah memasang rambu pengaman dan menjadwalkan penambalan.",
   },
   {
     id: "report-2",
@@ -54,6 +57,7 @@ const DEMO_REPORTS: DemoReport[] = [
     eastMeters: 270,
     reportedAt: "1 jam lalu",
     status: "Selesai",
+    adminNote: "Lampu LED dan MCB tiang telah diganti oleh teknisi PJU.",
   },
   {
     id: "report-4",

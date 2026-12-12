@@ -36,7 +36,18 @@ export const DEMO_ACCOUNT = {
   role: "warga" as const,
 };
 
+export const DEMO_ADMIN_ACCOUNT = {
+  nik: "9900112233440001",
+  namaLengkap: "Admin Command Center (BPBD)",
+  kataSandi: "admin123",
+  role: "admin" as const,
+};
+
 export const MIN_PASSWORD_LENGTH = 6;
+
+export function isAdminRole(role?: CivicUserSession["role"] | null): boolean {
+  return role === "admin" || role === "petugas";
+}
 
 /**
  * Menghasilkan hash deterministik sederhana dengan salt NIK agar kata sandi
@@ -111,20 +122,46 @@ async function getOrSeedCredentials(): Promise<StoredCivicCredential[]> {
     SECURE_KEYS.USER_CREDENTIALS,
     true,
   );
-  if (Array.isArray(existing) && existing.length > 0) {
-    return existing;
-  }
+  const now = new Date().toISOString();
 
-  const demoCred: StoredCivicCredential = {
+  const demoCitizenCred: StoredCivicCredential = {
     nik: DEMO_ACCOUNT.nik,
     namaLengkap: DEMO_ACCOUNT.namaLengkap,
     passwordHash: hashPassword(DEMO_ACCOUNT.nik, DEMO_ACCOUNT.kataSandi),
     role: DEMO_ACCOUNT.role,
-    createdAt: new Date().toISOString(),
+    createdAt: now,
   };
 
-  await saveSecure(SECURE_KEYS.USER_CREDENTIALS, [demoCred]);
-  return [demoCred];
+  const demoAdminCred: StoredCivicCredential = {
+    nik: DEMO_ADMIN_ACCOUNT.nik,
+    namaLengkap: DEMO_ADMIN_ACCOUNT.namaLengkap,
+    passwordHash: hashPassword(DEMO_ADMIN_ACCOUNT.nik, DEMO_ADMIN_ACCOUNT.kataSandi),
+    role: DEMO_ADMIN_ACCOUNT.role,
+    createdAt: now,
+  };
+
+  if (Array.isArray(existing) && existing.length > 0) {
+    const nextCredentials = [...existing];
+    let changed = false;
+
+    if (!nextCredentials.some((item) => item.nik === DEMO_ACCOUNT.nik)) {
+      nextCredentials.push(demoCitizenCred);
+      changed = true;
+    }
+    if (!nextCredentials.some((item) => item.nik === DEMO_ADMIN_ACCOUNT.nik)) {
+      nextCredentials.push(demoAdminCred);
+      changed = true;
+    }
+
+    if (changed) {
+      await saveSecure(SECURE_KEYS.USER_CREDENTIALS, nextCredentials);
+    }
+    return nextCredentials;
+  }
+
+  const seeded = [demoCitizenCred, demoAdminCred];
+  await saveSecure(SECURE_KEYS.USER_CREDENTIALS, seeded);
+  return seeded;
 }
 
 export async function registerUser(params: {
@@ -199,36 +236,10 @@ export async function registerUser(params: {
   };
 }
 
-export async function loginUser(
-  nik: string,
-  kataSandi: string,
-  rememberMe: boolean = true,
+async function persistSessionIfNeeded(
+  matched: StoredCivicCredential,
+  rememberMe: boolean,
 ): Promise<{ success: boolean; message: string; session?: CivicUserSession }> {
-  const cleanNik = nik.trim();
-  if (cleanNik.length !== 16 || !/^\d+$/.test(cleanNik)) {
-    return {
-      success: false,
-      message: "NIK harus berjumlah 16 digit angka.",
-    };
-  }
-
-  if (!kataSandi || kataSandi.length < MIN_PASSWORD_LENGTH) {
-    return {
-      success: false,
-      message: `Kata sandi minimal ${MIN_PASSWORD_LENGTH} karakter.`,
-    };
-  }
-
-  const credentials = await getOrSeedCredentials();
-  const matched = credentials.find((item) => item.nik === cleanNik);
-
-  if (!matched || matched.passwordHash !== hashPassword(cleanNik, kataSandi)) {
-    return {
-      success: false,
-      message: "NIK atau kata sandi tidak sesuai.",
-    };
-  }
-
   const token = `jwt_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
   const sessionData: CivicUserSession = {
@@ -267,6 +278,79 @@ export async function loginUser(
     message: "Login berhasil (sesi sementara tanpa disimpan permanen).",
     session: sessionData,
   };
+}
+
+export async function loginUser(
+  nik: string,
+  kataSandi: string,
+  rememberMe: boolean = true,
+): Promise<{ success: boolean; message: string; session?: CivicUserSession }> {
+  const cleanNik = nik.trim();
+  if (cleanNik.length !== 16 || !/^\d+$/.test(cleanNik)) {
+    return {
+      success: false,
+      message: "NIK harus berjumlah 16 digit angka.",
+    };
+  }
+
+  if (!kataSandi || kataSandi.length < MIN_PASSWORD_LENGTH) {
+    return {
+      success: false,
+      message: `Kata sandi minimal ${MIN_PASSWORD_LENGTH} karakter.`,
+    };
+  }
+
+  const credentials = await getOrSeedCredentials();
+  const matched = credentials.find((item) => item.nik === cleanNik);
+
+  if (!matched || matched.passwordHash !== hashPassword(cleanNik, kataSandi)) {
+    return {
+      success: false,
+      message: "NIK atau kata sandi tidak sesuai.",
+    };
+  }
+
+  return persistSessionIfNeeded(matched, rememberMe);
+}
+
+export async function loginAdmin(
+  adminId: string,
+  kataSandi: string,
+  rememberMe: boolean = true,
+): Promise<{ success: boolean; message: string; session?: CivicUserSession }> {
+  const cleanId = adminId.trim();
+  if (cleanId.length !== 16 || !/^\d+$/.test(cleanId)) {
+    return {
+      success: false,
+      message: "ID Admin / NIP harus berjumlah 16 digit angka.",
+    };
+  }
+
+  if (!kataSandi || kataSandi.length < MIN_PASSWORD_LENGTH) {
+    return {
+      success: false,
+      message: `Kata sandi minimal ${MIN_PASSWORD_LENGTH} karakter.`,
+    };
+  }
+
+  const credentials = await getOrSeedCredentials();
+  const matched = credentials.find((item) => item.nik === cleanId);
+
+  if (!matched || matched.passwordHash !== hashPassword(cleanId, kataSandi)) {
+    return {
+      success: false,
+      message: "ID Admin atau kata sandi tidak sesuai.",
+    };
+  }
+
+  if (!isAdminRole(matched.role)) {
+    return {
+      success: false,
+      message: "Akses ditolak. Akun ini tidak memiliki hak akses Admin atau Petugas.",
+    };
+  }
+
+  return persistSessionIfNeeded(matched, rememberMe);
 }
 
 export async function logoutUser(): Promise<boolean> {

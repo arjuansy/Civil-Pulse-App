@@ -169,6 +169,16 @@ export function ReportDetailModal({
               <Text style={styles.descText}>{report.description}</Text>
             </View>
 
+            {report.adminNote ? (
+              <View style={styles.officerNoteCard}>
+                <Text style={styles.officerNoteLabel}>Catatan Tindak Lanjut Petugas</Text>
+                <Text style={styles.officerNoteText}>{report.adminNote}</Text>
+                {report.updatedAt ? (
+                  <Text style={styles.officerNoteTime}>{report.updatedAt}</Text>
+                ) : null}
+              </View>
+            ) : null}
+
             <View style={styles.infoCard}>
               <View style={styles.infoRow}>
                 <Text style={styles.infoKey}>Jarak dari Anda</Text>
@@ -491,6 +501,33 @@ const createStyles = (colors: ThemeColors) =>
     descText: {
       ...Typography.body,
       color: colors.textPrimary,
+    },
+    officerNoteCard: {
+      backgroundColor: colors.mintLight,
+      borderRadius: Radius.md,
+      borderWidth: 1,
+      borderColor: colors.sageSoft,
+      padding: Spacing.md,
+      marginBottom: Spacing.md,
+      gap: 4,
+    },
+    officerNoteLabel: {
+      fontSize: 11,
+      fontWeight: "800",
+      color: colors.primary,
+      textTransform: "uppercase",
+      letterSpacing: 0.4,
+    },
+    officerNoteText: {
+      fontSize: 13,
+      lineHeight: 20,
+      color: colors.textPrimary,
+      fontWeight: "500",
+    },
+    officerNoteTime: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      marginTop: 2,
     },
     infoCard: {
       backgroundColor: colors.bgSubtle,

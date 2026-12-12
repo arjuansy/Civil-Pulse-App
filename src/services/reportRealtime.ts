@@ -13,12 +13,18 @@ export function isCivicReport(value: unknown): value is CivicReport {
 
   return (
     typeof report.id === "string" &&
+    report.id.trim().length > 0 &&
     typeof report.title === "string" &&
+    report.title.trim().length > 0 &&
     typeof report.description === "string" &&
     typeof report.latitude === "number" &&
     Number.isFinite(report.latitude) &&
+    report.latitude >= -90 &&
+    report.latitude <= 90 &&
     typeof report.longitude === "number" &&
     Number.isFinite(report.longitude) &&
+    report.longitude >= -180 &&
+    report.longitude <= 180 &&
     typeof report.reportedAt === "string" &&
     CATEGORIES.includes(String(report.category)) &&
     SEVERITIES.includes(String(report.severity)) &&

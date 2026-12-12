@@ -15,6 +15,7 @@ import {
   Eye,
   EyeOff,
   Lock,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Square,
@@ -38,12 +39,17 @@ import { useTheme } from "../design/ThemeContext";
 
 interface LoginScreenProps {
   onLoginSuccess: (session: CivicUserSession) => void;
+  onOpenAdminLogin?: () => void;
   initialDataError?: string | null;
 }
 
 type AuthMode = "login" | "register";
 
-export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenProps) {
+export function LoginScreen({
+  onLoginSuccess,
+  onOpenAdminLogin,
+  initialDataError,
+}: LoginScreenProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const isWeb = Platform.OS === "web";
@@ -347,6 +353,23 @@ export function LoginScreen({ onLoginSuccess, initialDataError }: LoginScreenPro
                 </Text>
               </Pressable>
             ) : null}
+
+            {onOpenAdminLogin ? (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.adminPortalBtn,
+                  pressed && styles.pressed,
+                ]}
+                onPress={onOpenAdminLogin}
+                accessibilityRole="button"
+                accessibilityLabel="Buka halaman login khusus admin dan petugas"
+              >
+                <ShieldAlert color={colors.textSecondary} size={16} />
+                <Text style={styles.adminPortalBtnText}>
+                  Masuk sebagai Admin / Petugas
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
 
           {/* ── Security Footer Note ──────────────────────────────────── */}
@@ -566,6 +589,23 @@ const createStyles = (colors: ThemeColors) =>
     },
     demoBtnText: {
       color: colors.primary,
+      fontSize: 13,
+      fontWeight: "700",
+    },
+    adminPortalBtn: {
+      minHeight: Size.touchTarget,
+      borderRadius: Radius.sm,
+      backgroundColor: colors.bgSubtle,
+      borderWidth: 1,
+      borderColor: colors.borderDefault,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: Spacing.xs + 2,
+      marginTop: Spacing.md,
+    },
+    adminPortalBtnText: {
+      color: colors.textSecondary,
       fontSize: 13,
       fontWeight: "700",
     },
